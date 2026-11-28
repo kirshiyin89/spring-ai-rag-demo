@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>IT Service Desk · FinFlow Portal</title>
+  <link rel="stylesheet" href="/finflow/css/finflow.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/finflow/index.html"><span class="logo" aria-hidden="true">FF</span><span>FinFlow</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/finflow/index.html">Home</a>
+      <a href="/finflow/onboarding.html">Onboarding</a>
+      <a href="/finflow/equipment.html">Equipment</a>
+      <a href="/finflow/access.html">Access</a>
+      <a href="/finflow/company.html">Company</a>
+      <a href="/finflow/it-help.html" aria-current="page">IT help</a>
+      <a id="admin-link" href="/finflow/admin/index.html" hidden>Admin</a>
+    </nav>
+    <div class="user">
+      <span class="avatar" id="account-initials" aria-hidden="true">FF</span>
+      <span class="user-name" id="account-name">Signed in</span>
+      <form id="logout-form" method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="">
+        <button class="ghost small" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <p class="eyebrow">Support</p>
+      <h1>IT Service Desk</h1>
+      <p class="lede">Ask the assistant first for documented answers. If it cannot help, the Service Desk is one call or one ticket away.</p>
+    </div>
+
+    <section class="grid" aria-label="Contact options">
+      <article class="card">
+        <span class="badge ok">Open now</span>
+        <h2 style="margin-top:12px">Phone</h2>
+        <p class="muted">Internal <strong>5000</strong>, or +36 1 555 0100 from a mobile.</p>
+        <p class="small muted">Monday to Friday, 08:00–18:00 Budapest time.</p>
+      </article>
+      <article class="card">
+        <span class="badge info">Tickets</span>
+        <h2 style="margin-top:12px">Service portal</h2>
+        <p class="muted">Best for requests and anything that needs a record. You get a ticket number at once.</p>
+        <p class="small muted">Email: <strong>it-desk@finflow.example</strong></p>
+      </article>
+      <article class="card">
+        <span class="badge warn">Out of hours</span>
+        <h2 style="margin-top:12px">Urgent outages</h2>
+        <p class="muted">P1 issues (payments stopped or security incident) are covered 24/7 by the on-call engineer.</p>
+        <p class="small muted">Use the on-call number in the incident channel.</p>
+      </article>
+    </section>
+
+    <section class="section split" aria-labelledby="priority-title">
+      <div class="card table-card">
+        <div style="padding: 20px 22px 4px">
+          <h2 id="priority-title">Priorities and response times</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Priority</th><th>Example</th><th>First response</th></tr></thead>
+            <tbody>
+              <tr><td><span class="badge danger">P1</span></td><td>Payments stopped, or a suspected security incident</td><td>15 minutes, any hour</td></tr>
+              <tr><td><span class="badge warn">P2</span></td><td>Your laptop will not start, or you cannot reach GitLab</td><td>1 working hour</td></tr>
+              <tr><td><span class="badge info">P3</span></td><td>Software issue with a workaround, or a new account</td><td>1 working day</td></tr>
+              <tr><td><span class="badge">P4</span></td><td>Questions and small requests</td><td>3 working days</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <aside class="card">
+        <h2>What to include</h2>
+        <ul class="muted">
+          <li>What you were doing when it happened</li>
+          <li>The exact error message, or a screenshot</li>
+          <li>Your device's asset tag, if it is a hardware issue</li>
+          <li>Whether anyone else in your team is affected</li>
+        </ul>
+      </aside>
+    </section>
+
+    <section class="section" aria-labelledby="faq-title">
+      <div class="section-head"><h2 id="faq-title">Quick fixes</h2></div>
+      <details class="faq">
+        <summary>I cannot connect to the company VPN</summary>
+        <p>Check you are signed in with your company account, then restart the client. If MFA fails twice, open a P2 ticket; the account may be locked for review.</p>
+      </details>
+      <details class="faq">
+        <summary>My password has expired</summary>
+        <p>Passwords expire every 180 days. Use the self-service reset on the sign-in page, or call the Service Desk from a known number.</p>
+      </details>
+      <details class="faq">
+        <summary>The assistant gave an answer that looks wrong</summary>
+        <p>Tell the Service Desk the question and the answer. Documents are maintained by IT and updated in the admin console, so the owner can correct the source.</p>
+      </details>
+    </section>
+
+    <footer class="site-footer">FinFlow Technologies · Internal use only · Budapest</footer>
+  </main>
+
+  <script src="/finflow/js/site.js"></script>
+  <script src="/finflow/js/chat-loader.js"></script>
+</body>
+</html>

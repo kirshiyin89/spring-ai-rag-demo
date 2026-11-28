@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Home · FinFlow Portal</title>
+  <link rel="stylesheet" href="/finflow/css/finflow.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/finflow/index.html"><span class="logo" aria-hidden="true">FF</span><span>FinFlow</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/finflow/index.html">Home</a>
+      <a href="/finflow/onboarding.html">Onboarding</a>
+      <a href="/finflow/equipment.html">Equipment</a>
+      <a href="/finflow/access.html">Access</a>
+      <a href="/finflow/company.html">Company</a>
+      <a href="/finflow/it-help.html">IT help</a>
+      <a id="admin-link" href="/finflow/admin/index.html" hidden>Admin</a>
+    </nav>
+    <div class="user">
+      <span class="avatar" id="account-initials" aria-hidden="true">FF</span>
+      <span class="user-name" id="account-name">Signed in</span>
+      <form id="logout-form" method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="">
+        <button class="ghost small" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">Employee portal</p>
+        <h1>Good to see you, <span id="greeting-name">colleague</span></h1>
+        <p class="lede">Policies, equipment, access and the IT Service Desk, in one place. The assistant in the corner answers from FinFlow's current internal documents.</p>
+        <div class="actions">
+          <a class="btn primary" href="/finflow/it-help.html">Contact IT</a>
+          <a class="btn ghost" href="/finflow/equipment.html">Request equipment</a>
+        </div>
+      </div>
+      <aside class="hero-panel" aria-labelledby="status-title">
+        <h2 id="status-title">Service status</h2>
+        <ul class="dot-list">
+          <li><span class="dot ok"></span>GitLab<span class="meta">Operational</span></li>
+          <li><span class="dot ok"></span>Company VPN<span class="meta">Operational</span></li>
+          <li><span class="dot ok"></span>Office Wi-Fi (FinFlow-Staff)<span class="meta">Operational</span></li>
+          <li><span class="dot warn"></span>Software licence portal<span class="meta">Sat 06:00–08:00</span></li>
+        </ul>
+        <p class="small">Sample status for this demo. It is not connected to live monitoring.</p>
+      </aside>
+    </section>
+
+    <section class="section" aria-labelledby="quick-title">
+      <div class="section-head">
+        <h2 id="quick-title">Quick links</h2>
+      </div>
+      <div class="grid quick">
+        <a class="tile" href="/finflow/onboarding.html">
+          <span class="tile-tag">People</span>
+          <h3>Joining FinFlow</h3>
+          <p>What happens before your start date and during your first month.</p>
+          <span class="go">Open guide →</span>
+        </a>
+        <a class="tile" href="/finflow/equipment.html">
+          <span class="tile-tag">Workplace</span>
+          <h3>Equipment &amp; software</h3>
+          <p>Laptops, peripherals and software licences, and how long each takes.</p>
+          <span class="go">Request an item →</span>
+        </a>
+        <a class="tile" href="/finflow/access.html">
+          <span class="tile-tag">Access</span>
+          <h3>GitLab, VPN &amp; Wi-Fi</h3>
+          <p>Source code access, remote access and the office networks.</p>
+          <span class="go">See access rules →</span>
+        </a>
+        <a class="tile" href="/finflow/company.html">
+          <span class="tile-tag">Company</span>
+          <h3>About FinFlow</h3>
+          <p>Our teams, the platforms we build and how we work together.</p>
+          <span class="go">Read more →</span>
+        </a>
+        <a class="tile" href="/finflow/it-help.html">
+          <span class="tile-tag">Support</span>
+          <h3>IT Service Desk</h3>
+          <p>Opening hours, priorities and what to include in a request.</p>
+          <span class="go">Get help →</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="section split" aria-labelledby="news-title">
+      <div class="card">
+        <div class="section-head">
+          <h2 id="news-title">Announcements</h2>
+          <span class="muted small">Sample content</span>
+        </div>
+        <div class="announce">
+          <article class="announce-item">
+            <div class="date-chip"><strong>28</strong>Nov</div>
+            <div>
+              <h3>Quarterly security training is open</h3>
+              <p>Complete the 30-minute course in the learning hub before 15 December. Managers receive a completion report each Monday.</p>
+            </div>
+          </article>
+          <article class="announce-item">
+            <div class="date-chip"><strong>01</strong>Dec</div>
+            <div>
+              <h3>New expense tool in Budapest</h3>
+              <p>Expense claims move to the new portal. Old drafts are copied over automatically; there is nothing to re-enter.</p>
+            </div>
+          </article>
+          <article class="announce-item">
+            <div class="date-chip"><strong>24</strong>Dec</div>
+            <div>
+              <h3>Office closed over the holidays</h3>
+              <p>The office is closed 24–26 December. The IT Service Desk answers urgent P1 issues only, by phone.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Need help now?</h2>
+        <p class="muted">Start with the assistant. It can usually answer from the documents on this site in a few seconds.</p>
+        <ul class="muted small">
+          <li>Use the <strong>Ask FinFlow</strong> button in the corner.</li>
+          <li>For urgent outages, call the Service Desk on <strong>internal 5000</strong>.</li>
+        </ul>
+        <a class="btn" href="/finflow/it-help.html">Open IT help</a>
+      </div>
+    </section>
+
+    <footer class="site-footer">FinFlow Technologies · Internal use only · Budapest</footer>
+  </main>
+
+  <script src="/finflow/js/site.js"></script>
+  <script src="/finflow/js/chat-loader.js"></script>
+</body>
+</html>

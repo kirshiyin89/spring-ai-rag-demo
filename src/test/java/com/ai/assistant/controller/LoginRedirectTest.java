@@ -35,13 +35,13 @@ class LoginRedirectTest {
   }
 
   @Test
-  void shouldSendTenantUsersWithoutCustomLandingPageToTheFinFlowPage() throws Exception {
+  void shouldSendFinFlowUsersToTheEmployeeHomePage() throws Exception {
     var itSupport = accounts.withRole("IT_SUPPORT").orElseThrow();
     mockMvc.perform(post("/login")
             .with(SecurityMockMvcRequestPostProcessors.csrf())
             .param("username", itSupport.username())
             .param("password", itSupport.password()))
-        .andExpect(redirectedUrl("/"));
+        .andExpect(redirectedUrl("/finflow/index.html"));
   }
 
   @Test

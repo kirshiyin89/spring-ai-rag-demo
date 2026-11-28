@@ -1,0 +1,581 @@
+/*
+ * Styles for the FinFlow chat widget.
+ *
+ * This file is loaded into the widget's Shadow DOM, so these rules cannot leak into the site
+ * and the site's CSS cannot reach them. The colours come from the portal's design tokens
+ * (css/finflow.css), which inherit into the shadow tree. The fallbacks keep it readable if the
+ * tokens are missing.
+ */
+
+:host {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 1000;
+  font: 15px/1.5 var(--ff-font, "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  color: var(--ff-text, #101b2d);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button,
+textarea {
+  font: inherit;
+}
+
+button:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--ff-accent, #0f8f6f);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Launcher ------------------------------------------------------------- */
+
+.launcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px 8px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: var(--ff-navy, #0b1f3a);
+  color: #ffffff;
+  box-shadow: 0 10px 30px rgba(11, 31, 58, 0.28);
+  cursor: pointer;
+  font-weight: 600;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.launcher:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 34px rgba(11, 31, 58, 0.34);
+}
+
+.launcher-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ff-accent, #0f8f6f);
+  color: var(--ff-accent-ink, #ffffff);
+}
+
+.launcher-icon svg {
+  width: 18px;
+  height: 18px;
+  stroke: none;
+  fill: currentColor;
+}
+
+/* Panel ---------------------------------------------------------------- */
+
+.panel {
+  position: absolute;
+  right: 0;
+  bottom: 70px;
+  display: flex;
+  flex-direction: column;
+  width: min(392px, calc(100vw - 32px));
+  height: min(600px, calc(100vh - 120px));
+  background: var(--ff-surface, #ffffff);
+  border: 1px solid var(--ff-line, #e1e7ef);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(11, 31, 58, 0.22);
+  overflow: hidden;
+  animation: panel-in 0.18s ease-out;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .launcher {
+    animation: none;
+    transition: none;
+  }
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 14px 16px;
+  background: var(--ff-navy, #0b1f3a);
+  color: #ffffff;
+}
+
+.bot-avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--ff-accent, #0f8f6f);
+  color: var(--ff-accent-ink, #ffffff);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.panel-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 1px 0 0;
+  font-size: 12px;
+  color: #b8c8de;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #dbe6f5;
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Messages ------------------------------------------------------------- */
+
+.log {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 16px;
+  overflow-y: auto;
+  background: var(--ff-surface-2, #f7f9fc);
+}
+
+.msg {
+  max-width: 86%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+  box-shadow: 0 1px 2px rgba(16, 27, 45, 0.06);
+}
+
+.msg.user {
+  align-self: flex-end;
+  border-bottom-right-radius: 5px;
+  background: var(--ff-accent, #0f8f6f);
+  color: var(--ff-accent-ink, #ffffff);
+}
+
+.msg.assistant {
+  align-self: flex-start;
+  border-bottom-left-radius: 5px;
+  background: var(--ff-surface, #ffffff);
+  border: 1px solid var(--ff-line, #e1e7ef);
+  color: var(--ff-text, #101b2d);
+}
+
+.msg.error {
+  align-self: stretch;
+  background: var(--ff-danger-soft, #fdecea);
+  border: 1px solid transparent;
+  color: var(--ff-danger, #b42318);
+  font-size: 14px;
+}
+
+.msg .body > :first-child {
+  margin-top: 0;
+}
+
+.msg .body > :last-child {
+  margin-bottom: 0;
+}
+
+.msg p {
+  margin: 0 0 8px;
+}
+
+.msg ul,
+.msg ol {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.msg .heading {
+  margin: 0 0 6px;
+  font-weight: 650;
+}
+
+/* A wide table scrolls sideways inside the bubble instead of breaking the layout. */
+.msg .table-wrap {
+  max-width: 100%;
+  margin: 0 0 8px;
+  overflow-x: auto;
+}
+
+.msg table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.msg th,
+.msg td {
+  padding: 4px 8px;
+  border: 1px solid var(--ff-line, #e1e7ef);
+  text-align: left;
+  vertical-align: top;
+}
+
+.msg th {
+  background: var(--ff-surface-2, #f7f9fc);
+  font-weight: 650;
+}
+
+/* Typing indicator ----------------------------------------------------- */
+
+.typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+}
+
+.typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ff-muted, #5b6878);
+  animation: typing-bounce 1.2s infinite ease-in-out;
+}
+
+.typing i:nth-child(2) { animation-delay: 0.15s; }
+.typing i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes typing-bounce {
+  0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+
+/* Suggestions and composer --------------------------------------------- */
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 12px;
+  background: var(--ff-surface-2, #f7f9fc);
+}
+
+.suggestions:empty {
+  display: none;
+}
+
+.suggestions button {
+  padding: 6px 12px;
+  border: 1px solid var(--ff-line, #e1e7ef);
+  border-radius: 999px;
+  background: var(--ff-surface, #ffffff);
+  color: var(--ff-link, #0b5cad);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.suggestions button:hover {
+  border-color: var(--ff-accent, #0f8f6f);
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px 12px 8px 14px;
+  border-top: 1px solid var(--ff-line, #e1e7ef);
+  background: var(--ff-surface, #ffffff);
+}
+
+.composer textarea {
+  flex: 1;
+  min-height: 42px;
+  max-height: 120px;
+  padding: 10px 12px;
+  border: 1px solid var(--ff-line, #e1e7ef);
+  border-radius: 12px;
+  background: var(--ff-surface-2, #f7f9fc);
+  color: var(--ff-text, #101b2d);
+  resize: none;
+  line-height: 1.4;
+}
+
+.composer textarea:focus {
+  outline: 2px solid var(--ff-accent, #0f8f6f);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ff-accent, #0f8f6f);
+  color: var(--ff-accent-ink, #ffffff);
+  cursor: pointer;
+}
+
+.send svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.send:hover {
+  filter: brightness(1.06);
+}
+
+.send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.disclaimer {
+  margin: 0;
+  padding: 0 14px 10px;
+  background: var(--ff-surface, #ffffff);
+  color: var(--ff-muted, #5b6878);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+/* Tools: screenshot and voice ------------------------------------------ */
+
+.tools {
+  display: flex;
+  gap: 4px;
+  align-self: flex-end;
+}
+
+.tool-button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ff-muted, #5b6878);
+  cursor: pointer;
+}
+
+.tool-button:hover:not(:disabled) {
+  background: var(--ff-surface-2, #f7f9fc);
+  color: var(--ff-text, #101b2d);
+}
+
+.tool-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tool-button svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* A recording microphone pulses so it is clear the app is listening. */
+.tool-button.recording {
+  background: var(--ff-danger-soft, #fdecea);
+  color: var(--ff-danger, #b42318);
+  animation: recording-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes recording-pulse {
+  50% {
+    box-shadow: 0 0 0 5px rgba(180, 35, 24, 0.12);
+  }
+}
+
+.recording-status {
+  margin: 0;
+  padding: 6px 16px;
+  background: var(--ff-surface, #ffffff);
+  color: var(--ff-muted, #5b6878);
+  font-size: 12.5px;
+}
+
+.attachment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 12px 0 16px;
+  padding: 6px 6px 6px 6px;
+  border: 1px solid var(--ff-line, #e1e7ef);
+  border-radius: 12px;
+  background: var(--ff-surface, #ffffff);
+}
+
+.attachment[hidden] {
+  display: none;
+}
+
+.attachment-thumb {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--ff-line, #e1e7ef);
+}
+
+.attachment-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--ff-muted, #5b6878);
+}
+
+.attachment-remove {
+  width: 28px;
+  height: 28px;
+  color: var(--ff-muted, #5b6878);
+}
+
+.attachment-remove svg {
+  width: 15px;
+  height: 15px;
+}
+
+.attachment-tag {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.msg.assistant .attachment-tag {
+  background: var(--ff-accent-soft, #e4f5ef);
+  color: var(--ff-ok, #067647);
+}
+
+.chat-image {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  margin: 0 0 8px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.image-input {
+  display: none;
+}
+
+/* Small screens -------------------------------------------------------- */
+
+@media (max-width: 760px) {
+  :host {
+    right: 14px;
+    bottom: 14px;
+  }
+
+  .launcher-text {
+    display: none;
+  }
+
+  .launcher {
+    padding: 6px;
+  }
+
+  .panel {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    border: 0;
+  }
+
+  .msg {
+    max-width: 92%;
+  }
+}

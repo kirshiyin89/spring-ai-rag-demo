@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Access &amp; network · FinFlow Portal</title>
+  <link rel="stylesheet" href="/finflow/css/finflow.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/finflow/index.html"><span class="logo" aria-hidden="true">FF</span><span>FinFlow</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/finflow/index.html">Home</a>
+      <a href="/finflow/onboarding.html">Onboarding</a>
+      <a href="/finflow/equipment.html">Equipment</a>
+      <a href="/finflow/access.html" aria-current="page">Access</a>
+      <a href="/finflow/company.html">Company</a>
+      <a href="/finflow/it-help.html">IT help</a>
+      <a id="admin-link" href="/finflow/admin/index.html" hidden>Admin</a>
+    </nav>
+    <div class="user">
+      <span class="avatar" id="account-initials" aria-hidden="true">FF</span>
+      <span class="user-name" id="account-name">Signed in</span>
+      <form id="logout-form" method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="">
+        <button class="ghost small" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <p class="eyebrow">Access</p>
+      <h1>GitLab, VPN &amp; Wi-Fi</h1>
+      <p class="lede">Access follows your role. Your manager requests it, and the Service Desk sets it up once it is approved. Nobody gets access by asking a colleague to share a login.</p>
+    </div>
+
+    <section class="grid" aria-label="Access systems">
+      <article class="card">
+        <span class="badge info">Source code</span>
+        <h2 style="margin-top:12px">GitLab</h2>
+        <p class="muted">Repositories, code review, CI/CD pipelines and engineering docs.</p>
+        <ul class="muted small">
+          <li>Developer: read and push to team projects</li>
+          <li>Maintainer: manage project settings and protected branches</li>
+          <li>Owner: group administration, reserved for team leads</li>
+        </ul>
+      </article>
+      <article class="card">
+        <span class="badge info">Remote work</span>
+        <h2 style="margin-top:12px">Company VPN</h2>
+        <p class="muted">Needed for internal banking platforms and staging databases when you work from home.</p>
+        <ul class="muted small">
+          <li>Install the VPN client from the software portal</li>
+          <li>Sign in with your company account and MFA</li>
+          <li>Sessions end after 12 hours of inactivity</li>
+        </ul>
+      </article>
+      <article class="card">
+        <span class="badge info">Office</span>
+        <h2 style="margin-top:12px">Wi-Fi networks</h2>
+        <p class="muted">Staff devices use <strong>FinFlow-Staff</strong> with your company account. Visitors use <strong>FinFlow-Guest</strong> with a code from reception.</p>
+        <ul class="muted small">
+          <li>Personal devices are allowed on the guest network only</li>
+          <li>Guest codes change every Monday</li>
+        </ul>
+      </article>
+    </section>
+
+    <section class="section split" aria-labelledby="request-access-title">
+      <div class="card">
+        <h2 id="request-access-title">Requesting access</h2>
+        <ol class="steps">
+          <li>
+            <h3>Your manager raises the request</h3>
+            <p>Include your name, team, the system and the role you need, and the reason. Requests for production systems also need the system owner's approval.</p>
+          </li>
+          <li>
+            <h3>Access is granted within one working day</h3>
+            <p>Standard requests for GitLab and VPN are usually done the next working day. Production access can take up to three days because of the review.</p>
+          </li>
+          <li>
+            <h3>Access is reviewed twice a year</h3>
+            <p>Managers confirm each person still needs their access. Access that is not confirmed is removed.</p>
+          </li>
+        </ol>
+      </div>
+      <aside class="card">
+        <h2>Lost your MFA device?</h2>
+        <p class="muted">Contact the Service Desk from a known phone or ask a colleague to raise a ticket for you. Identity is checked by a call-back before anything changes.</p>
+        <a class="btn primary" href="/finflow/it-help.html">Contact the Service Desk</a>
+      </aside>
+    </section>
+
+    <footer class="site-footer">FinFlow Technologies · Internal use only · Budapest</footer>
+  </main>
+
+  <script src="/finflow/js/site.js"></script>
+  <script src="/finflow/js/chat-loader.js"></script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Equipment &amp; software · FinFlow Portal</title>
+  <link rel="stylesheet" href="/finflow/css/finflow.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/finflow/index.html"><span class="logo" aria-hidden="true">FF</span><span>FinFlow</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/finflow/index.html">Home</a>
+      <a href="/finflow/onboarding.html">Onboarding</a>
+      <a href="/finflow/equipment.html" aria-current="page">Equipment</a>
+      <a href="/finflow/access.html">Access</a>
+      <a href="/finflow/company.html">Company</a>
+      <a href="/finflow/it-help.html">IT help</a>
+      <a id="admin-link" href="/finflow/admin/index.html" hidden>Admin</a>
+    </nav>
+    <div class="user">
+      <span class="avatar" id="account-initials" aria-hidden="true">FF</span>
+      <span class="user-name" id="account-name">Signed in</span>
+      <form id="logout-form" method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="">
+        <button class="ghost small" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <p class="eyebrow">Workplace</p>
+      <h1>Equipment &amp; software</h1>
+      <p class="lede">Standard kit comes with your role. Anything else is requested through the Service Desk, and the lead time depends on the item.</p>
+    </div>
+
+    <section class="card table-card" aria-labelledby="standard-title">
+      <div style="padding: 20px 22px 4px">
+        <h2 id="standard-title">Standard equipment</h2>
+        <p class="muted small">Your manager confirms the exact set when the onboarding request is approved.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Item</th><th>Included for</th><th>Lead time</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Laptop (14″, 32 GB)</td><td>Engineering, Cloud &amp; DevOps</td><td>3 working days</td></tr>
+            <tr><td>Laptop (13″, 16 GB)</td><td>All other teams</td><td>3 working days</td></tr>
+            <tr><td>Docking station</td><td>Everyone with a desk</td><td>2 working days</td></tr>
+            <tr><td>External monitor (27″)</td><td>Everyone with a desk</td><td>2 working days</td></tr>
+            <tr><td>Headset</td><td>Everyone on support or calls</td><td>2 working days</td></tr>
+            <tr><td>Keyboard and mouse</td><td>Everyone with a desk</td><td>2 working days</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="split section" aria-labelledby="request-title">
+      <div class="card">
+        <h2 id="request-title">How to request something</h2>
+        <ol class="steps">
+          <li>
+            <h3>Check the catalogue</h3>
+            <p>Most items are listed above. If it is not there, describe what you need in the Service Desk form.</p>
+          </li>
+          <li>
+            <h3>Get your manager's approval</h3>
+            <p>Additional hardware needs approval. Software licences need the approval of the tool's owner, shown in the licence portal.</p>
+          </li>
+          <li>
+            <h3>Track the request</h3>
+            <p>You get a ticket number straight away. Updates arrive by email, and the status is visible in the service portal.</p>
+          </li>
+        </ol>
+      </div>
+
+      <aside class="card">
+        <h2>Software licences</h2>
+        <p class="muted">Common tools such as the IDE, design suite and database clients are already licensed for most teams.</p>
+        <p class="muted">For anything else, use the licence portal. Licences above €500 per year go to Finance for review.</p>
+        <p class="small"><span class="badge warn">Maintenance</span> The portal is down Saturday 06:00–08:00.</p>
+      </aside>
+    </section>
+
+    <section class="section" aria-labelledby="lost-title">
+      <div class="section-head"><h2 id="lost-title">Lost or damaged equipment</h2></div>
+      <div class="card">
+        <p>Report it to the Service Desk within 24 hours. A replacement is issued from stock when the report is complete, and the device is blocked remotely if it was lost.</p>
+        <p class="muted small">Include the asset tag from the bottom of the device, the date, and whether any company data was on it.</p>
+      </div>
+    </section>
+
+    <footer class="site-footer">FinFlow Technologies · Internal use only · Budapest</footer>
+  </main>
+
+  <script src="/finflow/js/site.js"></script>
+  <script src="/finflow/js/chat-loader.js"></script>
+</body>
+</html>

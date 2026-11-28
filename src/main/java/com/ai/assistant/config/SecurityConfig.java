@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -20,6 +21,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.cors.CorsConfiguration;
@@ -158,6 +162,10 @@ public class SecurityConfig {
                 "/api/chat/rag"
             ).hasAnyRole("IT_SUPPORT", "IT_ADMIN", "ADMIN", "USER")
 
+            // FinFlow admin console pages and the API behind them.
+            .requestMatchers("/finflow/admin/**", "/api/admin/**")
+            .hasAnyRole("IT_ADMIN", "ADMIN")
+
             // All remaining endpoints require authentication.
             .anyRequest().authenticated()
         )
@@ -170,12 +178,27 @@ public class SecurityConfig {
         // Support HTTP Basic authentication for API clients such as curl.
         .httpBasic(Customizer.withDefaults())
 
+        // A browser asking for a page is sent to the login form. API clients still get 401.
+        .exceptionHandling(exceptions -> exceptions
+            .defaultAuthenticationEntryPointFor(
+                new LoginUrlAuthenticationEntryPoint("/login"),
+                pageRequestMatcher())
+        )
+
         // Enable session-based logout.
         .logout(Customizer.withDefaults())
 
         .build();
   }
 
+
+  /** Matches requests that explicitly accept HTML, which is what a browser sends for a page. */
+  private static RequestMatcher pageRequestMatcher() {
+    MediaTypeRequestMatcher matcher = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
+    // Compare exact media types, so "*/*" from API clients does not count as a page request.
+    matcher.setUseEquals(true);
+    return matcher;
+  }
 
   /** Redirects each user to the landing page of their tenant; users without a tenant go to "/". */
   AuthenticationSuccessHandler landingPageSuccessHandler(TenantService tenantService) {

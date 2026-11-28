@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Knowledge admin · FinFlow Portal</title>
+  <link rel="stylesheet" href="/finflow/css/finflow.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/finflow/index.html"><span class="logo" aria-hidden="true">FF</span><span>FinFlow</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/finflow/index.html">Back to portal</a>
+      <a href="/finflow/admin/index.html" aria-current="page">Knowledge admin</a>
+    </nav>
+    <div class="user">
+      <span class="avatar" id="account-initials" aria-hidden="true">FF</span>
+      <span class="user-name" id="account-name">Signed in</span>
+      <form id="logout-form" method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="">
+        <button class="ghost small" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="admin-head">
+      <div class="page-head" style="margin:0">
+        <p class="eyebrow">Administration</p>
+        <h1>Knowledge admin</h1>
+        <p class="lede">Manage the Markdown documents the assistant answers from, and the prompts that shape its replies. Changes affect your tenant only.</p>
+      </div>
+    </div>
+
+    <div class="stat-grid" aria-label="Summary">
+      <div class="card stat"><div class="label">Documents</div><div class="value" id="stat-documents">–</div></div>
+      <div class="card stat"><div class="label">Search chunks</div><div class="value" id="stat-chunks">–</div></div>
+      <div class="card stat"><div class="label">Waiting to be loaded</div><div class="value" id="stat-pending">–</div></div>
+    </div>
+
+    <div class="segmented" role="tablist" aria-label="Admin sections">
+      <button type="button" role="tab" data-tab="documents" aria-selected="true">Documents</button>
+      <button type="button" role="tab" data-tab="prompts" aria-selected="false">Prompts</button>
+      <button type="button" role="tab" data-tab="audit" aria-selected="false">Change log</button>
+    </div>
+    <div id="message" class="card" hidden role="status" aria-live="polite"></div>
+
+    <section class="tab" id="tab-documents">
+      <div class="card" style="margin-bottom:16px">
+        <div class="dropzone" id="dropzone">
+          <p style="margin:0 0 6px"><strong>Drop Markdown files here</strong></p>
+          <p class="small" style="margin:0 0 10px">or</p>
+          <label class="btn file-pick">Choose files<input id="file-input" type="file" accept=".md" multiple></label>
+          <p class="counter" style="margin-top:14px">Up to 1 MB per file and 100 files per tenant. Uploads are saved right away; press <strong>Load into search</strong> to index them.</p>
+        </div>
+        <div class="row-actions" style="margin-top:16px">
+          <button type="button" id="upload-button" class="primary" disabled>Upload selected</button>
+          <button type="button" id="load-button" class="primary">Load into search</button>
+          <button type="button" id="refresh-documents">Refresh</button>
+        </div>
+        <p class="counter" style="margin-top:10px"><strong>Upload</strong> saves the files to the database. <strong>Load into search</strong> rebuilds the assistant's search index from the saved files, so only loaded text can be used in answers. Files marked "Needs loading" are not yet searchable.</p>
+      </div>
+
+      <div class="card table-card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>File</th><th>Size</th><th>Uploaded by</th><th>Uploaded</th><th>Chunks</th><th>Status</th><th></th></tr></thead>
+            <tbody id="documents-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" id="document-view" hidden style="margin-top:16px">
+        <h2 id="document-view-title" style="margin-bottom:10px"></h2>
+        <textarea id="document-view-text" readonly></textarea>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-prompts" hidden>
+      <div class="prompt-grid">
+        <div class="card">
+          <h2>System prompt</h2>
+          <p class="muted small">Sets the assistant's role, tone and rules for every answer.</p>
+          <textarea id="system-prompt" aria-label="System prompt"></textarea>
+          <div class="counter" id="system-counter"></div>
+        </div>
+        <div class="card">
+          <h2>User prompt</h2>
+          <p class="muted small">Wraps the retrieved passages and the question. It must keep <code>{context}</code> and <code>{query}</code>.</p>
+          <p id="user-source" class="counter" style="margin:0 0 8px"></p>
+          <textarea id="user-prompt" aria-label="User prompt"></textarea>
+          <div class="counter" id="user-counter"></div>
+          <p class="warning" id="user-warning" hidden></p>
+        </div>
+      </div>
+
+      <div class="row-actions" style="margin:16px 0 0">
+        <button type="button" id="save-prompts" class="primary">Save prompts</button>
+        <button type="button" id="reset-user-prompt">Use the default user prompt</button>
+      </div>
+      <p class="counter">Save prompts stores your text as this tenant's user prompt. <strong>Use the default user prompt</strong> removes your version and goes back to the shared template built into the application. The replaced text stays in the version history, so it can be restored.</p>
+
+      <div class="card" style="margin-top:20px">
+        <h2>Try a question</h2>
+        <p class="muted small">Uses the prompts above without saving them. Nothing is kept from this test.</p>
+        <div class="row-actions">
+          <input type="text" id="try-question" maxlength="500" placeholder="A question an employee might ask" aria-label="Question to try" style="flex:1;min-width:220px">
+          <button type="button" id="try-button" class="primary">Try</button>
+        </div>
+        <pre class="try-answer" id="try-answer" hidden></pre>
+      </div>
+
+      <div class="card table-card" style="margin-top:20px">
+        <div style="padding:20px 22px 12px">
+          <h2 style="margin:0 0 12px">Version history</h2>
+          <div class="row-actions">
+            <button type="button" class="small" data-history="SYSTEM">System prompt</button>
+            <button type="button" class="small" data-history="USER">User prompt</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Changed</th><th>By</th><th>Kind</th><th>Content</th><th></th></tr></thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-audit" hidden>
+      <div class="card table-card">
+        <div style="padding:20px 22px 12px"><h2 style="margin:0">Recent changes</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead>
+            <tbody id="audit-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-footer">FinFlow Technologies · Knowledge admin · Changes are logged</footer>
+  </main>
+
+  <script src="/finflow/js/site.js"></script>
+  <script src="/finflow/admin/js/admin.js"></script>
+</body>
+</html>

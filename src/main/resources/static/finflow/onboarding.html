@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Joining FinFlow · FinFlow Portal</title>
+  <link rel="stylesheet" href="/finflow/css/finflow.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/finflow/index.html"><span class="logo" aria-hidden="true">FF</span><span>FinFlow</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/finflow/index.html">Home</a>
+      <a href="/finflow/onboarding.html">Onboarding</a>
+      <a href="/finflow/equipment.html">Equipment</a>
+      <a href="/finflow/access.html">Access</a>
+      <a href="/finflow/company.html">Company</a>
+      <a href="/finflow/it-help.html">IT help</a>
+      <a id="admin-link" href="/finflow/admin/index.html" hidden>Admin</a>
+    </nav>
+    <div class="user">
+      <span class="avatar" id="account-initials" aria-hidden="true">FF</span>
+      <span class="user-name" id="account-name">Signed in</span>
+      <form id="logout-form" method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="">
+        <button class="ghost small" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <p class="eyebrow">People</p>
+      <h1>Joining FinFlow</h1>
+      <p class="lede">From the offer letter to your first month. Your manager owns the onboarding request; this page shows what happens at each step.</p>
+    </div>
+
+    <section class="split">
+      <div class="card">
+        <ol class="steps">
+          <li>
+            <h3>Before day one</h3>
+            <p>Your manager submits the onboarding request at least five working days before your start date. It lists your team, role, GitLab group and any equipment beyond the standard set.</p>
+          </li>
+          <li>
+            <h3>Day one, 09:00</h3>
+            <p>Collect your laptop at the IT desk on the 3rd floor, Budapest. Sign in with the temporary password from the welcome email and set up multi-factor authentication before you leave.</p>
+          </li>
+          <li>
+            <h3>Week one</h3>
+            <p>GitLab and VPN access are activated once the manager's request is approved. Meet your onboarding buddy, who is a colleague from your team, for a 30-minute walkthrough of your tools.</p>
+          </li>
+          <li>
+            <h3>First month</h3>
+            <p>Complete the security awareness course and the expense tool introduction. Your manager reviews your 30-day check-in with you.</p>
+          </li>
+        </ol>
+      </div>
+
+      <aside class="card">
+        <h2>Before you start</h2>
+        <ul class="muted">
+          <li>Read the <a href="/finflow/company.html">company overview</a>.</li>
+          <li>Check which <a href="/finflow/equipment.html">equipment</a> is standard for your role.</li>
+          <li>Keep your personal phone for MFA codes until the company authenticator is set up.</li>
+        </ul>
+        <p class="small muted">Questions about your start date go to HR at <strong>hr@finflow.example</strong>.</p>
+      </aside>
+    </section>
+
+    <section class="section" aria-labelledby="faq-title">
+      <div class="section-head"><h2 id="faq-title">Common questions</h2></div>
+      <details class="faq">
+        <summary>My laptop is not ready on day one. What now?</summary>
+        <p>Tell the Service Desk before 09:00. A loan laptop is kept in Budapest for this case. Your manager is told automatically.</p>
+      </details>
+      <details class="faq">
+        <summary>Can I start before my start date?</summary>
+        <p>Not with company accounts. Agree the first day with your manager, and HR will handle the paperwork.</p>
+      </details>
+      <details class="faq">
+        <summary>Who do I ask about the team's tools?</summary>
+        <p>Your onboarding buddy first, then the team channel. The assistant can also answer questions about the documented tools.</p>
+      </details>
+    </section>
+
+    <footer class="site-footer">FinFlow Technologies · Internal use only · Budapest</footer>
+  </main>
+
+  <script src="/finflow/js/site.js"></script>
+  <script src="/finflow/js/chat-loader.js"></script>
+</body>
+</html>

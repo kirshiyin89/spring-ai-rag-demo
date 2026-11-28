@@ -37,6 +37,10 @@ public class Tenant {
     @Column(name = "system_prompt", columnDefinition = "TEXT")
     private String systemPrompt;
 
+    /** Retrieval prompt with {context} and {query}. Null means the shared default prompt. */
+    @Column(name = "user_prompt", columnDefinition = "TEXT")
+    private String userPrompt;
+
     @Column(name = "classifier_prompt", columnDefinition = "TEXT")
     private String classifierPrompt;
 

@@ -32,7 +32,7 @@ public class AssistantService {
   private final ChatMemory chatMemory;
   private final QueryCategoryService queryCategoryService;
   private final CompressionQueryTransformer compressionQueryTransformer;
-  private final RetrievalAugmentationAdvisor retrievalAugmentationAdvisor;
+  private final RagAdvisorFactory ragAdvisorFactory;
   private final TicketTools ticketTools;
   private final TicketSourceRouter ticketSourceRouter;
   private final YouTrackMcpGateway youTrackMcpGateway;
@@ -44,7 +44,7 @@ public class AssistantService {
   public AssistantService(ChatClient.Builder chatClientBuilder, ChatMemory chatMemory,
       QueryCategoryService queryCategoryService,
       CompressionQueryTransformer compressionQueryTransformer,
-      RetrievalAugmentationAdvisor retrievalAugmentationAdvisor, TicketTools ticketTools,
+      RagAdvisorFactory ragAdvisorFactory, TicketTools ticketTools,
       TicketSourceRouter ticketSourceRouter, YouTrackMcpGateway youTrackMcpGateway,
       TicketAuthorizationService ticketAuthorizationService,
       PendingIssueDraftStore pendingDraftStore,
@@ -55,7 +55,7 @@ public class AssistantService {
 
     this.clarificationClient = chatClientBuilder.clone().build();
     this.compressionQueryTransformer = compressionQueryTransformer;
-    this.retrievalAugmentationAdvisor = retrievalAugmentationAdvisor;
+    this.ragAdvisorFactory = ragAdvisorFactory;
     this.ticketTools = ticketTools;
     this.ticketSourceRouter = ticketSourceRouter;
     this.youTrackMcpGateway = youTrackMcpGateway;
@@ -181,13 +181,35 @@ public class AssistantService {
         .build();
 
     return PreparedAnswer.model(promptSpec
-        .advisors(retrievalAugmentationAdvisor)
+        .advisors(ragAdvisorFactory.forTenant(tenant))
         .advisors(advisorSpec -> advisorSpec
             .param(ChatMemory.CONVERSATION_ID, memoryConversationId)
             .param(
                 org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever.FILTER_EXPRESSION,
                 tenantFilter
             )));
+  }
+
+  /**
+   * Admin "try it": answers one question with draft prompts, without saving them. The retrieval
+   * and tenant filter match the live chat, but there is no memory, no ticket routing and no
+   * classification, so the trial leaves no trace in a conversation.
+   */
+  public String trialAnswer(String question, Tenant tenant, String systemPrompt,
+      String userPrompt) {
+    var tenantFilter = new FilterExpressionBuilder()
+        .eq("tenantId", tenant.getId())
+        .build();
+
+    return clarificationClient.prompt()
+        .system(systemPrompt)
+        .user(question)
+        .advisors(ragAdvisorFactory.forUserPrompt(userPrompt))
+        .advisors(advisorSpec -> advisorSpec.param(
+            org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever.FILTER_EXPRESSION,
+            tenantFilter))
+        .call()
+        .content();
   }
 
   /**

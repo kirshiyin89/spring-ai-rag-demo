@@ -4,29 +4,24 @@ import com.ai.assistant.persistence.Tenant;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Loads a tenant's Markdown knowledge files into the vector store.
+ * Loads a tenant's Markdown knowledge documents into the vector store.
  *
- * <p>Each tenant's files live in {@code classpath:/tenants/<slug>/}. The "source",
- * "documentType" and per-file metadata come from the tenant's row, so a new tenant needs
- * no change here.
+ * <p>The documents come from the database ({@code tenant_documents}), where the admin console
+ * uploads them. The first load copies the bundled classpath files in once. The "source",
+ * "documentType" and per-file metadata come from the tenant's row, so a new tenant needs no
+ * change here.
  */
 @Slf4j
 @Service
@@ -35,40 +30,37 @@ public class VectorStoreService {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String DEFAULT_METADATA_KEY = "*";
 
+  /** Counts for one load. "updated" documents had changed and were re-indexed. */
+  public record LoadResult(int indexed, int updated, int skipped) {
+  }
+
   private final VectorStore vectorStore;
   private final JdbcTemplate jdbcTemplate;
+  private final TenantDocumentService documentService;
 
   public VectorStoreService(
       VectorStore vectorStore,
-      JdbcTemplate jdbcTemplate
+      JdbcTemplate jdbcTemplate,
+      TenantDocumentService documentService
   ) {
     this.vectorStore = vectorStore;
     this.jdbcTemplate = jdbcTemplate;
+    this.documentService = documentService;
   }
 
   @Transactional(rollbackFor = Exception.class)
-  public void loadDocuments(Tenant tenant) throws IOException {
+  public LoadResult loadDocuments(Tenant tenant) {
 
-    String resourcePattern = getResourcePattern(tenant);
-
-    Resource[] resources = new PathMatchingResourcePatternResolver()
-        .getResources(resourcePattern);
+    documentService.seedFromBundledIfNeeded(tenant);
 
     int indexed = 0;
     int skipped = 0;
     int updated = 0;
 
-    for (Resource resource : resources) {
+    for (TenantDocumentService.StoredDocument document : documentService.findAll(tenant)) {
 
-      String filename = Objects.requireNonNull(resource.getFilename());
-
-      String content;
-      try (InputStream inputStream = resource.getInputStream()) {
-        content = new String(
-            inputStream.readAllBytes(),
-            StandardCharsets.UTF_8
-        );
-      }
+      String filename = document.filename();
+      String content = document.content();
 
       // The chunking version is part of the hash, so a change to the chunking rules
       // re-indexes files whose content did not change.
@@ -159,26 +151,14 @@ public class VectorStoreService {
     }
 
     log.info(
-        """
-        Document ingestion finished for tenant {}.
-        Indexed: {}, updated: {}, skipped: {}
-        """,
+        "Document ingestion finished for tenant {}. Indexed: {}, updated: {}, skipped: {}",
         tenant.getSlug(),
         indexed,
         updated,
         skipped
     );
-  }
 
-  private String getResourcePattern(Tenant tenant) {
-
-    if (!tenant.getSlug().matches("[a-z0-9-]+")) {
-      throw new IllegalArgumentException(
-          "Invalid tenant slug: " + tenant.getSlug()
-      );
-    }
-
-    return "classpath:/tenants/" + tenant.getSlug() + "/*.md";
+    return new LoadResult(indexed, updated, skipped);
   }
 
   /**

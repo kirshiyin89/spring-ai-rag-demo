@@ -51,9 +51,6 @@ public class AiConfig {
     return builder.build();
   }
 
-  @Value("classpath:/prompts/user-prompt.st")
-  private Resource userPromptResource;
-
   @Value("${app.rag.similarity-threshold}")
   private double similarityThreshold;
 
@@ -108,29 +105,6 @@ public class AiConfig {
 
       return expandedQueries;
     };
-  }
-
-  @Bean
-  RetrievalAugmentationAdvisor retrievalAugmentationAdvisor(
-      @Qualifier("loggingQueryExpander") QueryExpander queryExpander,
-      VectorStoreDocumentRetriever retriever,
-      KeywordOverlapDocumentPostProcessor postProcessor) {
-
-    PromptTemplate promptTemplate =
-        new PromptTemplate(userPromptResource);
-
-    ContextualQueryAugmenter queryAugmenter =
-        ContextualQueryAugmenter.builder()
-            .allowEmptyContext(true)
-            .promptTemplate(promptTemplate)
-            .build();
-
-    return RetrievalAugmentationAdvisor.builder()
-        .queryExpander(queryExpander)
-        .documentRetriever(retriever)
-        .documentPostProcessors(postProcessor)
-        .queryAugmenter(queryAugmenter)
-        .build();
   }
 
   @Bean

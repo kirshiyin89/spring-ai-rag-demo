@@ -10,6 +10,13 @@ spring:
   application:
     name: ai-assistant
 
+  # Upload limits. Images and voice recordings are up to 5 MB; a batch of Markdown documents can
+  # be up to 20 MB in total (each document is also limited to 1 MB by TenantDocumentService).
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 20MB
+
   datasource:
     url: jdbc:postgresql://localhost:5432/ragdb
     username: ${DB_USERNAME}
@@ -93,6 +100,10 @@ app:
       - username: ${BREWLY_USERNAME:}
         password: ${BREWLY_PASSWORD:}
         role: USER
+      # FinFlow employee test account. Empty in .env means no account.
+      - username: ${FINFLOW_TEST_USERNAME:}
+        password: ${FINFLOW_TEST_PASSWORD:}
+        role: USER
   groq:
     api-key: ${GROQ_API_KEY}
     voice:
@@ -101,15 +112,10 @@ app:
   image-analysis:
     model: qwen/qwen3.8-27b
 
-  servlet:
-    multipart:
-      max-file-size: 5MB
-      max-request-size: 6MB
-
   tenancy:
     # Login usernames per tenant slug (comma-separated). A new tenant needs a new entry here.
     users:
-      finflow: "${DB_USERNAME},${IT_SUPPORT_USERNAME},${IT_ADMIN_USERNAME}"
+      finflow: "${DB_USERNAME},${IT_SUPPORT_USERNAME},${IT_ADMIN_USERNAME},${FINFLOW_TEST_USERNAME:}"
       brewly: ${BREWLY_USERNAME:}
 
 logging:

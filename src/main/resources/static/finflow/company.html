@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>About FinFlow · FinFlow Portal</title>
+  <link rel="stylesheet" href="/finflow/css/finflow.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/finflow/index.html"><span class="logo" aria-hidden="true">FF</span><span>FinFlow</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/finflow/index.html">Home</a>
+      <a href="/finflow/onboarding.html">Onboarding</a>
+      <a href="/finflow/equipment.html">Equipment</a>
+      <a href="/finflow/access.html">Access</a>
+      <a href="/finflow/company.html" aria-current="page">Company</a>
+      <a href="/finflow/it-help.html">IT help</a>
+      <a id="admin-link" href="/finflow/admin/index.html" hidden>Admin</a>
+    </nav>
+    <div class="user">
+      <span class="avatar" id="account-initials" aria-hidden="true">FF</span>
+      <span class="user-name" id="account-name">Signed in</span>
+      <form id="logout-form" method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="">
+        <button class="ghost small" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <p class="eyebrow">Company</p>
+      <h1>About FinFlow</h1>
+      <p class="lede">FinFlow Technologies builds payment processing, financial data and internal banking platforms for customers and partners across Europe. We have around 450 people, mostly in Budapest.</p>
+    </div>
+
+    <section class="grid" aria-label="Key facts">
+      <div class="card"><div class="muted small">Founded</div><div style="font-size:26px;font-weight:700">2014</div></div>
+      <div class="card"><div class="muted small">Colleagues</div><div style="font-size:26px;font-weight:700">~450</div></div>
+      <div class="card"><div class="muted small">Headquarters</div><div style="font-size:26px;font-weight:700">Budapest</div></div>
+      <div class="card"><div class="muted small">Platforms in production</div><div style="font-size:26px;font-weight:700">6</div></div>
+    </section>
+
+    <section class="section" aria-labelledby="teams-title">
+      <div class="section-head"><h2 id="teams-title">Teams</h2><span class="muted small">Ask the team channel first</span></div>
+      <div class="card table-card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Team</th><th>What they own</th><th>Contact</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Engineering</strong></td><td>Payments API, ledger services and SDKs</td><td class="muted">#eng-general</td></tr>
+              <tr><td><strong>Cloud &amp; DevOps</strong></td><td>Kubernetes clusters, CI/CD and observability</td><td class="muted">#cloud-platform</td></tr>
+              <tr><td><strong>Architecture</strong></td><td>Standards, reference designs and decisions</td><td class="muted">#architecture</td></tr>
+              <tr><td><strong>Quality Assurance</strong></td><td>Test automation and release sign-off</td><td class="muted">#qa-team</td></tr>
+              <tr><td><strong>Information Security</strong></td><td>Access reviews, audits and incident response</td><td class="muted">#infosec</td></tr>
+              <tr><td><strong>IT Support</strong></td><td>Laptops, accounts, network and the Service Desk</td><td class="muted">#it-help</td></tr>
+              <tr><td><strong>Finance and Procurement</strong></td><td>Budgets, licences and supplier contracts</td><td class="muted">#finance-ops</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section split" aria-labelledby="stack-title">
+      <div class="card">
+        <h2 id="stack-title">How we build</h2>
+        <ul>
+          <li><strong>Java and Spring Boot</strong> for most services, running on Kubernetes.</li>
+          <li><strong>PostgreSQL</strong> for transactional data, with pgvector for search features.</li>
+          <li><strong>GitLab</strong> for code, reviews and pipelines. Every change goes through review.</li>
+          <li><strong>Security first</strong>: least-privilege access, audited changes and quarterly reviews.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>Working agreements</h2>
+        <ul class="muted">
+          <li>Core hours are 10:00–15:00 in the Budapest time zone.</li>
+          <li>Decisions are written down in the architecture log.</li>
+          <li>Customer data never leaves the approved regions.</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer class="site-footer">FinFlow Technologies · Internal use only · Budapest</footer>
+  </main>
+
+  <script src="/finflow/js/site.js"></script>
+  <script src="/finflow/js/chat-loader.js"></script>
+</body>
+</html>
