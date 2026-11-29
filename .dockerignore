@@ -1,0 +1,14 @@
+# Keep secrets out of the image. The app gets them as environment variables at run time.
+.env
+.env.*
+
+# Build output and IDE/tool folders are rebuilt inside the image.
+target/
+.idea/
+.qodo/
+.git/
+*.iml
+docs/
+
+# Logs and scratch files
+*.log

@@ -47,7 +47,9 @@ public class SecurityConfig {
     CorsConfiguration configuration = new CorsConfiguration();
     configuration.setAllowedOrigins(List.of(publicChatAllowedOrigins));
     configuration.setAllowedMethods(List.of(HttpMethod.POST.name(), HttpMethod.OPTIONS.name()));
-    configuration.setAllowedHeaders(List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
+    // "ngrok-skip-browser-warning" is sent by the widget so ngrok's free-plan warning page is skipped.
+    configuration.setAllowedHeaders(
+        List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT, "ngrok-skip-browser-warning"));
     // The widget never sends cookies, so credentials are not allowed.
     configuration.setAllowCredentials(false);
     configuration.setMaxAge(600L);
@@ -87,9 +89,12 @@ public class SecurityConfig {
         .authorizeHttpRequests(auth -> auth
 
             // Public endpoints.
+            // Health check for hosts and uptime monitors. Shows only UP or DOWN (details are off by default).
             .requestMatchers(
                 "/login",
-                "/error"
+                "/error",
+                "/actuator/health",
+                "/actuator/health/**"
             ).permitAll()
 
             // Anonymous chat for public website visitors (rate-limited, public tenants only).
