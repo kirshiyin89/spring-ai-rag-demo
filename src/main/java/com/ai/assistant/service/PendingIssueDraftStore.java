@@ -2,6 +2,7 @@ package com.ai.assistant.service;
 
 import com.ai.assistant.persistence.PendingIssueDraftEntity;
 import com.ai.assistant.persistence.PendingIssueDraftRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -198,6 +199,51 @@ public class PendingIssueDraftStore {
             draftId,
             Status.CREATING
         );
+    }
+
+    /**
+     * Deletes every draft that has not changed for longer than the retention period.
+     * Returns how many rows were removed.
+     */
+    @Transactional
+    public int deleteDraftsNotUpdatedFor(Duration retention) {
+        return repository.deleteByUpdatedAtBefore(Instant.now().minus(retention));
+    }
+
+    /**
+     * Moves a claimed draft back to PENDING after a failed create, so the employee can retry.
+     * Only a CREATING draft with the same ID is released.
+     */
+    @Transactional
+    public boolean release(
+        Long tenantId,
+        String username,
+        String conversationId,
+        String draftId
+    ) {
+        Optional<PendingIssueDraftEntity> optionalEntity =
+            repository.findByTenantIdAndUsernameAndConversationId(
+                tenantId,
+                username,
+                conversationId
+            );
+
+        if (optionalEntity.isEmpty()) {
+            return false;
+        }
+
+        PendingIssueDraftEntity entity = optionalEntity.get();
+
+        if (!entity.getDraftId().toString().equals(draftId)
+            || entity.getStatus() != Status.CREATING) {
+            return false;
+        }
+
+        entity.setStatus(Status.PENDING);
+        entity.setUpdatedAt(Instant.now());
+        repository.save(entity);
+
+        return true;
     }
 
     @Transactional

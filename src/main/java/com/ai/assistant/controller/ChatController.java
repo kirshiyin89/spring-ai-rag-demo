@@ -62,6 +62,21 @@ public class ChatController {
     Tenant tenant = tenantService.resolveForUsername(username);
     String conversationKey = username + ":" + request.conversationId();
 
+    // Drafts, approvals and ticket requests follow the same rules as the JSON endpoint. They are
+    // checked first with the raw conversation ID, because drafts are stored per user and conversation.
+    Object workflowResponse = assistantService.draftOrTicketResponse(
+        request.conversationId(), request.question(), tenant);
+
+    if (workflowResponse != null) {
+      String reply = workflowResponse instanceof AssistantResponse assistantResponse
+          ? formatResponse(assistantResponse)
+          : workflowResponse.toString();
+
+      return Flux.just(
+          ServerSentEvent.builder(new PublicChatController.StreamChunk(reply)).event("token").build(),
+          ServerSentEvent.builder(new PublicChatController.StreamChunk("")).event("done").build());
+    }
+
     return assistantService.streamPublic(conversationKey, request.question(), tenant)
         .map(text -> ServerSentEvent.builder(
             new PublicChatController.StreamChunk(text)).event("token").build())

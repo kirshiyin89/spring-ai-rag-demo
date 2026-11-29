@@ -556,9 +556,15 @@ public class AssistantService {
     } catch (Exception ex) {
       log.error("Issue creation failed for draft {}", draftId, ex);
 
+      // Return the draft to PENDING. Otherwise it stays CREATING and every later message is
+      // refused. The failure may have happened after YouTrack created the issue, so the
+      // message asks the employee to check YouTrack before retrying.
+      pendingDraftStore.release(tenant.getId(), username, conversationId, draftId);
+
       return new AssistantResponse(AssistantResponse.ResponseType.APPROVAL_REQUIRED,
-          "Issue creation failed or its outcome is uncertain. "
-              + "Check YouTrack before trying again to avoid " + "creating a duplicate.", draftId,
+          "Issue creation failed, or it may have been created before the error. "
+              + "Check YouTrack first. If the issue is not there, reply \"yes, create it\" "
+              + "to try again. The draft is still saved.", draftId,
           pending.draft());
     }
   }
@@ -633,6 +639,23 @@ public class AssistantService {
   }
 
   public Object chat(
+      String conversationId,
+      String question,
+      Tenant tenant
+  ) {
+    Object workflowResponse = draftOrTicketResponse(conversationId, question, tenant);
+
+    return workflowResponse != null
+        ? workflowResponse
+        : askWithRag(conversationId, question, tenant);
+  }
+
+  /**
+   * Handles the draft workflow: replies to a pending draft, conversational messages, and new
+   * ticket requests. Returns null for a normal knowledge question. Both the JSON and the
+   * streaming endpoints call this, so a draft works the same way in either one.
+   */
+  public Object draftOrTicketResponse(
       String conversationId,
       String question,
       Tenant tenant
@@ -736,8 +759,8 @@ public class AssistantService {
       return prepareIssueDraft(conversationId, question, tenant);
     }
 
-    // Preserve existing RAG and ticket-status functionality.
-    return askWithRag(conversationId, question, tenant);
+    // Not a draft, conversational or ticket message: the caller answers it from the knowledge base.
+    return null;
   }
 
   private boolean isDraftStatusQuestion(String question) {
@@ -750,10 +773,20 @@ public class AssistantService {
 
   private boolean isExplicitApproval(String question) {
 
-    String normalized = question.trim().toLowerCase();
+    // Punctuation and extra spaces are removed first, so "Yes, create it." matches "yes create it".
+    String normalized = question.toLowerCase(java.util.Locale.ROOT)
+        .replaceAll("[.!?,;:]+", " ")
+        .replaceAll("\\s+", " ")
+        .trim();
 
-    return normalized.matches("^(yes|yes please|approve|approved|create it|go ahead|"
-        + "proceed|looks good|confirmed|confirm|do it)[.! ]*$");
+    // Words users reach for when they mean "create the ticket". They are listed here, otherwise
+    // the LLM interpreter decides and can answer "still pending" instead.
+    return normalized.matches("^(yes|yes please|approve|approved|create it|create the ticket|"
+        + "create the issue|go ahead|proceed|looks good|confirmed|confirm|do it|submit|"
+        + "submit it|submit the ticket|submit the issue|please submit|send it|"
+        + "yes create it|yes create the ticket|yes create the issue|yes submit|"
+        + "yes submit it|please create it|ok create it|okay create it|ok submit it|"
+        + "okay submit it|yes go ahead|yes do it|yes proceed)$");
   }
 
   private AssistantResponse pendingDraftResponse(String draftId, AssistantResponse.IssueDraft draft,
@@ -862,6 +895,12 @@ public class AssistantService {
 
   private boolean isTicketRequest(String question) {
 
+    // Clear ticket wording is decided here, without an LLM call. The LLM decided CHAT for a
+    // "support request" message in testing, which sent the employee to a general answer instead.
+    if (hasTicketKeywords(question)) {
+      return true;
+    }
+
     String result = clarificationClient.prompt().system("""
         Determine whether the user explicitly requests creating
         a YouTrack ticket or issue.
@@ -871,6 +910,11 @@ public class AssistantService {
         CHAT
         
         TICKET means the user wants a new YouTrack issue created.
+        This includes asking for a support request, an IT ticket, a
+        help-desk case, or logging a problem, even when the report also
+        describes the error, the device or the time it happened.
+        Example: "I need a support request. My name is X, laptop A123,
+        error: Account is locked" → TICKET.
         CHAT means the user wants information, troubleshooting,
         or a normal conversation.
         
@@ -879,6 +923,19 @@ public class AssistantService {
         """).user(question).call().content();
 
     return result != null && result.trim().equalsIgnoreCase("TICKET");
+  }
+
+  /** Matches explicit ticket wording such as "support request", "IT ticket" or "create a ticket". */
+  static boolean hasTicketKeywords(String question) {
+    if (question == null) {
+      return false;
+    }
+
+    String normalized = question.toLowerCase(java.util.Locale.ROOT);
+
+    return normalized.matches("(?s).*\\b(support request|service desk|helpdesk|help desk|"
+        + "it (ticket|issue|request|case)|(open|create|raise|log|submit|file) (a |an |the |my )?"
+        + "(new )?(ticket|issue|support request|request)|ticket for|youtrack ticket|youtrack issue)\\b.*");
   }
 
   private AssistantResponse handleConversationalIntent(

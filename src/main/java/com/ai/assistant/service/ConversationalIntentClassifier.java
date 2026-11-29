@@ -1,5 +1,6 @@
 package com.ai.assistant.service;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -45,7 +46,8 @@ public class ConversationalIntentClassifier {
             .replaceAll("\\s+", " ")
             .trim();
 
-        Set<String> words = Set.of(normalized.split(" "));
+        // Set.copyOf accepts repeated words ("is" in "Account is locked, it is ..."). Set.of would throw.
+        Set<String> words = Set.copyOf(List.of(normalized.split(" ")));
 
         if (!allWordsKnown(words)) {
             return Optional.empty();

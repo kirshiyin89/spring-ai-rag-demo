@@ -49,6 +49,13 @@ class ConversationalIntentClassifierTest {
   }
 
   @Test
+  void repeatedWordsInASupportMessageDoNotThrow() {
+    // "is" appears twice. Set.of used to throw IllegalArgumentException here, which surfaced as "Something went wrong".
+    assertThat(classifier.classify("Account is locked. It happened at 10:00 AM. Account is locked"))
+        .isEmpty();
+  }
+
+  @Test
   void treatsNullAsNoIntent() {
     assertThat(classifier.classify(null)).isEmpty();
   }

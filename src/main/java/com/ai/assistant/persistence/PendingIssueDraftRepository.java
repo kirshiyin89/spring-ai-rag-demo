@@ -38,4 +38,7 @@ public interface PendingIssueDraftRepository
 
     int deleteByDraftIdAndTenantIdAndUsernameAndConversationIdAndStatus(UUID id, Long tenantId, String username, String conversationId, Status status);
 
+    /** Removes drafts that were last changed before the cutoff, whatever their status. */
+    int deleteByUpdatedAtBefore(java.time.Instant cutoff);
+
 }

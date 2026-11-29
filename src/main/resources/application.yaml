@@ -78,6 +78,13 @@ app:
     # If a site is offline, retry after this delay, up to max-attempts times in total.
     retry-delay: 1h
     max-attempts: 3
+  drafts:
+    cleanup:
+      # Nightly at 02:30 Budapest time, after the 02:00 crawl.
+      cron: "0 30 2 * * *"
+      zone: Europe/Budapest
+      # Drafts not changed for this long are deleted, whatever their status.
+      retention: 7d
   integrations:
     youtrack:
       url: http://localhost:8090

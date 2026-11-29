@@ -110,6 +110,29 @@ class PendingIssueDraftStoreTest {
   }
 
   @Test
+  void releaseReturnsAFailedClaimToPendingSoItCanBeRetried() {
+    var draft = store.save(TENANT_ID, "alice", "conversation-1",
+        new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
+    assertTrue(store.claim(TENANT_ID, "alice", "conversation-1", draft.draftId()).isPresent());
+
+    assertTrue(store.release(TENANT_ID, "alice", "conversation-1", draft.draftId()));
+
+    assertEquals(PendingIssueDraftStore.Status.PENDING,
+        store.get(TENANT_ID, "alice", "conversation-1").orElseThrow().status());
+    assertTrue(store.claim(TENANT_ID, "alice", "conversation-1", draft.draftId()).isPresent());
+  }
+
+  @Test
+  void releaseIgnoresDraftsThatAreNotBeingCreated() {
+    var draft = store.save(TENANT_ID, "alice", "conversation-1",
+        new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
+
+    assertFalse(store.release(TENANT_ID, "alice", "conversation-1", draft.draftId()));
+    assertFalse(store.release(TENANT_ID, "alice", "conversation-1",
+        UUID.randomUUID().toString()));
+  }
+
+  @Test
   void cannotClaimOrDeleteWithTheWrongDraftId() {
     var draft = store.save(TENANT_ID, "alice", "conversation-1",
         new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
