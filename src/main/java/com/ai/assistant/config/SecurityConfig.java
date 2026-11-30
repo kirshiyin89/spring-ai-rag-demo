@@ -47,9 +47,7 @@ public class SecurityConfig {
     CorsConfiguration configuration = new CorsConfiguration();
     configuration.setAllowedOrigins(List.of(publicChatAllowedOrigins));
     configuration.setAllowedMethods(List.of(HttpMethod.POST.name(), HttpMethod.OPTIONS.name()));
-    // "ngrok-skip-browser-warning" is sent by the widget so ngrok's free-plan warning page is skipped.
-    configuration.setAllowedHeaders(
-        List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT, "ngrok-skip-browser-warning"));
+    configuration.setAllowedHeaders(List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
     // The widget never sends cookies, so credentials are not allowed.
     configuration.setAllowCredentials(false);
     configuration.setMaxAge(600L);
