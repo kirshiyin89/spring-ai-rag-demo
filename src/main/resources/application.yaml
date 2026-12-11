@@ -1,9 +1,7 @@
 server:
-  # Behind a reverse proxy (Hugging Face Spaces, Cloudflare), read the real client address from
-  # X-Forwarded-For so per-IP limits apply per visitor. "none" keeps local development unchanged.
-  # Only trusted proxy addresses are honoured; see server.tomcat.remoteip.internal-proxies.
-  # This prevents a visitor to pretend to be another visitor and hit more requests. Each visitor gets a bucket, which is a counter with a label. E.g. 10 requests per minute.
-  # The "native" mode is for production. "none" is for local.
+  # Behind a reverse proxy (Hugging Face Spaces, Cloudflare) the app must trust X-Forwarded-*
+  # headers, or login redirects point at the internal address. "native" is for production,
+  # "none" keeps local development unchanged.
   forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
 
 spring:
@@ -94,8 +92,9 @@ app:
   security:
     # Login accounts. An entry with an empty username is left out (the employee login is optional).
     accounts:
-      - username: ${DB_USERNAME}
-        password: ${DB_PASSWORD}
+      # The admin console login. Separate from the database login (DB_USERNAME).
+      - username: ${ADMIN_USERNAME}
+        password: ${ADMIN_PASSWORD}
         role: ADMIN
       - username: ${IT_SUPPORT_USERNAME}
         password: ${IT_SUPPORT_PASSWORD}
@@ -103,9 +102,9 @@ app:
       - username: ${IT_ADMIN_USERNAME}
         password: ${IT_ADMIN_PASSWORD}
         role: IT_ADMIN
-      # FinFlow employee test account. Empty in .env means no account.
-      - username: ${FINFLOW_TEST_USERNAME:}
-        password: ${FINFLOW_TEST_PASSWORD:}
+      # A plain employee account (no ticket access). Empty in .env means no account.
+      - username: ${EMPLOYEE_USERNAME:}
+        password: ${EMPLOYEE_PASSWORD:}
         role: USER
   groq:
     api-key: ${GROQ_API_KEY}

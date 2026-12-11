@@ -1,0 +1,18 @@
+# Local PostgreSQL with the pgvector extension. Credentials come from .env.
+# Port 5432 must be free: stop any other local PostgreSQL first.
+services:
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: finflow-postgres
+    environment:
+      POSTGRES_DB: finflow
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - finflow_pgdata:/var/lib/postgresql/data
+
+volumes:
+  finflow_pgdata:

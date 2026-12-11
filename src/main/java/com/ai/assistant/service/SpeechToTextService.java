@@ -23,7 +23,7 @@ public class SpeechToTextService {
     public SpeechToTextService(
             RestClient.Builder restClientBuilder,
             @Value("${app.groq.api-key}") String apiKey,
-            @Value("${app.voice.transcription.model:whisper-large-v3-turbo}")
+            @Value("${app.groq.voice.transcription.model:whisper-large-v3-turbo}")
             String model) {
 
         this.restClient = restClientBuilder.build();

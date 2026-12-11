@@ -1,202 +1,66 @@
-# FinFlow AI Assistant --- Local PostgreSQL and pgvector Notes
+# FinFlow AI Assistant
 
-This guide collects the commands I use to start the local PostgreSQL
-database, connect to it, inspect the RAG vector store, and clear test
-data.
+A Spring AI demo: an internal assistant for the fictional company **FinFlow**. Employees ask about
+onboarding, equipment, access and IT support. The assistant answers from the company documents
+(RAG), looks up IT tickets (tool calling), drafts YouTrack issues for approval (structured output
+and a human in the loop), and understands screenshots and voice.
 
-## 1. Start PostgreSQL with Docker Compose
+Stack: Spring Boot 4, Spring AI, PostgreSQL + pgvector, Groq (OpenAI-compatible API), Liquibase.
 
-Run these commands from the project root, where your `compose.yaml` or
-`../docker-compose.yml` file lives:
+## What to look at, by Spring AI topic
 
-``` bash
-docker compose up -d
-docker compose ps
-```
+| Topic | Where |
+|---|---|
+| `ChatClient`, system and user prompts | `RagChatService`, `prompts/*.st` |
+| RAG: retrieval advisor, query expansion, reranking | `AiConfig`, `RagAdvisorFactory`, `KeywordOverlapDocumentPostProcessor` |
+| Chunking and the vector store (pgvector) | `SectionChunker`, `VectorStoreService` |
+| Chat memory (bounded, per user) | `AiConfig`, `BoundedChatMemoryRepository`, `ConversationKeys` |
+| Streaming answers (Server-Sent Events) | `AssistantService.stream`, `ChatController.stream` |
+| Tool calling with access checks | `TicketTools`, `TicketAuthorizationService` |
+| Human approval of model actions | `TicketStatusChangeService`, `TicketApprovalController` |
+| Structured output and a draft workflow | `IssueDraftWorkflow`, `AssistantResponse`, `PendingIssueDraftStore` |
+| MCP client (tools, prompts, resources) | `YouTrackMcpGateway`, `/api/youtrack/*` |
+| Multimodal input (screenshots) | `ImageController`, `ImageAnalysisService` |
+| Speech to text | `VoiceController`, `SpeechToTextService` |
+| Query classification and clarification | `QueryCategoryService`, `prompts/classifier.st`, `prompts/clarification.st` |
 
-Check the database logs if PostgreSQL does not start:
+Admin console (`/finflow/admin/`): upload Markdown documents, re-index them, edit the system and
+user prompts with version history and rollback, and read the audit log.
 
-``` bash
-docker compose logs -f
-```
+## Run it
 
-To stop the services:
+1. Copy `.env.example` to `.env` and fill it in.
+2. Start the database: `docker compose up -d`
+3. Start the app: `set -a; . ./.env; set +a; ./mvnw spring-boot:run`
+4. Open <http://localhost:8080> and sign in. Liquibase creates the tables on first start.
+5. Sign in as an admin, open the admin console and press **Load into search** once. The bundled
+   documents in `src/main/resources/knowledge/` are indexed into pgvector.
 
-``` bash
-docker compose down
-```
+The YouTrack features need the YouTrack MCP server and a YouTrack project; without them the rest
+of the assistant still works.
 
-`docker compose down` keeps the database volume unless your Compose
-configuration says otherwise. **Do not add `-v` unless you intend to
-delete the persisted database data.**
+## Prompts
 
-If the database service is not named `postgres`, get its name from
-`docker compose ps` and replace `postgres` in the commands below.
+Every prompt is a file in `src/main/resources/prompts/`. The admin console can override the system
+and user prompts; an override is stored in the database and wins over the file. The classifier and
+clarification prompts are files only.
 
-## 2. Database connection details
+## Tests
 
-The current local Spring configuration in `application.yaml` uses:
+`./mvnw test` needs Docker (Testcontainers) and the variables from `.env`. Some tests start the
+whole application against the local `finflow` database.
 
-Setting Value
-  ---------- ---------------
-Host       `localhost`
-Port       `5432`
-Database   `ragdb`
-Username   `raguser`
-Password   `ragpassword`
+## Inspect the vector store
 
-These credentials are for local development only. Do not use them in a
-shared or production environment, and do not commit real secrets to Git.
-
-## 3. Log in to PostgreSQL
-
-### Option A: Open `psql` inside the database container
-
-``` bash
-docker compose exec postgres psql -U raguser -d ragdb
-```
-
-If your Compose service has another name, replace `postgres` with that
-service name.
-
-### Option B: Connect from your host
-
-If you have the PostgreSQL command-line client installed:
-
-``` bash
-psql -h localhost -p 5432 -U raguser -d ragdb
-```
-
-Enter `ragpassword` when prompted.
-
-## 4. Useful `psql` commands
-
-Run these after logging in:
-
-``` sql
--- List tables
-\dt
-
--- Inspect the Spring AI vector table
-\d vector_store
-
--- Show the installed extensions
-\dx
-
--- Exit psql
-\q
-```
-
-Spring AI's pgvector store commonly uses a table named `vector_store`.
-If `\dt` shows a different name, inspect that table instead.
-
-## 5. Inspect the vector store
-
-``` sql
--- Count indexed chunks
+```sql
 SELECT COUNT(*) FROM vector_store;
 
--- See a few stored chunks and their metadata
-SELECT id, content, metadata
-FROM vector_store
-LIMIT 10;
-
--- Count chunks grouped by source filename
 SELECT metadata->>'filename' AS filename, COUNT(*) AS chunks
 FROM vector_store
-GROUP BY metadata->>'filename'
-ORDER BY filename;
+GROUP BY 1 ORDER BY 1;
 
--- Find chunks belonging to one document
-SELECT id, content, metadata
-FROM vector_store
-WHERE metadata->>'filename' = 'gitlab-access.md';
-```
-
-The exact columns depend on the Spring AI pgvector schema configured by
-the application. If a query fails, inspect the table with
-`\d vector_store` and adjust it to the columns shown there.
-
-## 6. Clear vector data
-
-**Warning: these commands delete indexed data. Use them only when you
-intend to clear the local vector store.**
-
-### Delete all vectors but keep the table
-
-``` sql
+-- Start over (the table is recreated by Spring AI; re-run "Load into search"):
 TRUNCATE TABLE vector_store;
 ```
 
-### Delete vectors for one document
-
-``` sql
-DELETE FROM vector_store
-WHERE metadata->>'filename' = 'gitlab-access.md';
-```
-
-### Verify the result
-
-``` sql
-SELECT COUNT(*) FROM vector_store;
-```
-
-`TRUNCATE` clears every row from `vector_store`. It does not drop the
-table or remove the pgvector extension. If the table also contains
-vectors from other sources, they will be deleted too.
-
-## 7. Check the pgvector extension
-
-``` sql
-SELECT extname
-FROM pg_extension
-WHERE extname = 'vector';
-```
-
-If this returns `vector`, the extension exists in the current database.
-
-## 8. Current RAG workflow
-
-1. Start PostgreSQL: `docker compose up -d`.
-
-2. Start the Spring Boot application.
-
-3. Load the Markdown documents through the current development
-   endpoint:
-
-   ``` http
-   curl -i -u "raguser:your-database-password" \
-
--X POST http://localhost:8080/api/chat/load-vectors
-```
-
-4. Check the indexed chunk count:
-
-   ``` sql
-   SELECT COUNT(*) FROM vector_store;
-   ```
-
-5. Test the chatbot:
-
-   ``` http
-   GET http://localhost:8080/api/chat/rag?conversationId=alice&question=What%20does%20FinFlow%20Technologies%20do%3F
-   ```
-
-The ingestion endpoint currently adds chunks each time it runs. Until
-ingestion becomes idempotent, repeated calls can create duplicate
-vectors. Avoid reloading the same documents repeatedly unless you intend
-to test ingestion behavior.
-
-The `GET` ingestion endpoint is a development convenience; a later
-improvement is to switch it to a protected `POST` endpoint.
-
-## 9. Reset reminders
-
-- `docker compose down`: stops and removes containers/networks created
-  by Compose; named volumes usually remain.
-- `docker compose down -v`: also removes Compose-managed volumes and
-  can permanently delete the local database data.
-- `TRUNCATE TABLE vector_store`: clears indexed chunks but keeps the
-  table.
-- `DROP TABLE vector_store`: removes the table itself. Avoid this
-  unless you deliberately want to recreate the schema.
+Connect with `docker compose exec postgres psql -U "$DB_USERNAME" -d finflow`.
