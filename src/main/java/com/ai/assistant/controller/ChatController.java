@@ -1,6 +1,5 @@
 package com.ai.assistant.controller;
 
-import com.ai.assistant.service.AssistantResponse;
 import com.ai.assistant.service.AssistantService;
 import com.ai.assistant.controller.dto.ChatLimits;
 import com.ai.assistant.controller.dto.ChatRequest;
@@ -53,26 +52,9 @@ public class ChatController {
       throw new RateLimitExceededException();
     }
 
-    // Drafts, approvals and ticket requests follow the same rules as the plain endpoint, and are
-    // checked first.
-    Object workflowResponse = assistantService.draftOrTicketResponse(
-        request.conversationId(), request.question());
-
-    if (workflowResponse != null) {
-      String reply = workflowResponse instanceof AssistantResponse assistantResponse
-          ? formatResponse(assistantResponse)
-          : workflowResponse.toString();
-
-      return Flux.just(
-          ServerSentEvent.builder(new StreamChunk(reply)).event("token").build(),
-          ServerSentEvent.builder(new StreamChunk("")).event("done").build());
-    }
-
-    return assistantService.streamAnswer(request.conversationId(), request.question())
-        .map(text -> ServerSentEvent.builder(
-            new StreamChunk(text)).event("token").build())
-        .concatWith(Flux.just(ServerSentEvent.builder(
-            new StreamChunk("")).event("done").build()))
+    return assistantService.stream(request.conversationId(), request.question())
+        .map(text -> ServerSentEvent.builder(new StreamChunk(text)).event("token").build())
+        .concatWith(Flux.just(ServerSentEvent.builder(new StreamChunk("")).event("done").build()))
         .onErrorResume(e -> {
           log.warn("Streaming answer failed for {}", username, e);
           return Flux.just(ServerSentEvent.builder(new StreamChunk(
@@ -94,38 +76,8 @@ public class ChatController {
   /** Plain (non-streaming) fallback that the chat widget uses when streaming is unavailable. */
   @GetMapping("/rag")
   public String rag(@RequestParam String conversationId,
-      @RequestParam @Size(max = ChatLimits.MAX_QUESTION_LENGTH) String question,
-      Authentication authentication) {
-    Object response = assistantService.chat(conversationId, question);
-
-    if (response instanceof AssistantResponse assistantResponse) {
-      return formatResponse(assistantResponse);
-    }
-
-    return response.toString();
-  }
-
-  private String formatResponse(AssistantResponse response) {
-
-    if (response.type() == AssistantResponse.ResponseType.CLARIFICATION) {
-      return response.message();
-    }
-
-    if (response.type() == AssistantResponse.ResponseType.APPROVAL_REQUIRED
-        && response.draft() != null) {
-
-      return """
-          %s
-          
-          **Summary:** %s
-          
-          **Description:**
-          %s
-          """.formatted(response.message(), response.draft().summary(),
-          response.draft().description());
-    }
-
-    return response.message();
+      @RequestParam @Size(max = ChatLimits.MAX_QUESTION_LENGTH) String question) {
+    return assistantService.chat(conversationId, question);
   }
 
   @GetMapping("/csrf")

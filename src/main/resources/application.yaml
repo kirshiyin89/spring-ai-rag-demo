@@ -11,7 +11,7 @@ spring:
     name: ai-assistant
 
   # Upload limits. Images and voice recordings are up to 5 MB; a batch of Markdown documents can
-  # be up to 20 MB in total (each document is also limited to 1 MB by TenantDocumentService).
+  # be up to 20 MB in total (each document is also limited to 1 MB by DocumentService).
   servlet:
     multipart:
       max-file-size: 5MB

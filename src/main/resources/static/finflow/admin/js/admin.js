@@ -290,7 +290,7 @@
         $("user-prompt").value = prompts.userPrompt || "";
         $("user-source").textContent = prompts.userPromptIsDefault
           ? "Using the shared default template."
-          : "Using this tenant's own template.";
+          : "Using your own template.";
         updateCounters();
       })
       .catch(function (error) { show(error.message, true); });

@@ -48,4 +48,20 @@ class TicketSourceRouterTest {
         "How do I request VPN access?"))
         .isEmpty();
   }
+
+  @Test
+  void routeAllFindsEveryDistinctTicketInOrder() {
+    var routes = router.routeAll("Compare it-1042, DEMO-7 and IT-1042 with ABC-5");
+
+    assertThat(routes).extracting(TicketSourceRouter.TicketRoute::ticketId)
+        .containsExactly("IT-1042", "DEMO-7", "ABC-5");
+    assertThat(routes).extracting(TicketSourceRouter.TicketRoute::source)
+        .containsExactly(TicketSourceRouter.TicketSource.POSTGRES,
+            TicketSourceRouter.TicketSource.YOUTRACK, TicketSourceRouter.TicketSource.UNKNOWN);
+  }
+
+  @Test
+  void routeAllIsEmptyWhenThereIsNoTicketId() {
+    assertThat(router.routeAll("How do I request a laptop?")).isEmpty();
+  }
 }

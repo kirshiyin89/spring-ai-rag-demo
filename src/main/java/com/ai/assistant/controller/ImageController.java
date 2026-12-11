@@ -1,7 +1,7 @@
 package com.ai.assistant.controller;
 
 import com.ai.assistant.controller.dto.ChatLimits;
-import com.ai.assistant.service.AssistantService;
+import com.ai.assistant.service.RagChatService;
 import com.ai.assistant.service.ImageAnalysisService;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +22,7 @@ public class ImageController {
 
   private final ImageAnalysisService imageAnalysisService;
 
-  private final AssistantService assistantService;
+  private final RagChatService ragChatService;
 
 
   @PostMapping(
@@ -63,7 +63,7 @@ public class ImageController {
           question
       );
 
-      assistantService.rememberImageAnalysis(conversationId, question, analysis);
+      ragChatService.rememberImageAnalysis(conversationId, question, analysis);
 
       return ResponseEntity.ok(analysis);
 

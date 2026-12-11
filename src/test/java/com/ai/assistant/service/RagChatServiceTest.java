@@ -27,7 +27,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * The decisions the assistant makes before it calls the model: out-of-scope questions, vague
  * questions, and which conversation memory a question belongs to.
  */
-class AssistantServiceTest {
+class RagChatServiceTest {
 
   private static final String OUT_OF_SCOPE = "I can only help with FinFlow topics.";
 
@@ -66,7 +66,7 @@ class AssistantServiceTest {
   void answersWithTheConfiguredMessageWhenTheQuestionIsOutOfScope() {
     when(categoryService.classify(anyString())).thenReturn("NONE");
 
-    String answer = service().askWithRag("conv-1", "Who won the match?");
+    String answer = service().ask("conv-1", "Who won the match?");
 
     assertThat(answer).isEqualTo(OUT_OF_SCOPE);
   }
@@ -76,7 +76,7 @@ class AssistantServiceTest {
     when(categoryService.classify(anyString())).thenReturn("CLARIFY");
     when(promptService.clarificationPrompt()).thenReturn("Ask one question about the laptop.");
 
-    String answer = service().askWithRag("conv-1", "Tell me about it");
+    String answer = service().ask("conv-1", "Tell me about it");
 
     assertThat(answer).isEqualTo("Which laptop do you mean?");
     verify(spec).system(eq("Ask one question about the laptop."));
@@ -85,14 +85,14 @@ class AssistantServiceTest {
   @Test
   void keepsEachEmployeesConversationInTheirOwnMemory() {
     when(categoryService.classify(anyString())).thenReturn("NONE");
-    AssistantService service = service();
+    RagChatService service = service();
 
-    service.askWithRag("conv-1", "Hello?");
+    service.ask("conv-1", "Hello?");
     verify(chatMemory).get("alice:conv-1");
 
     // Another employee uses the same conversation ID and must not reach Alice's memory.
     signIn("bob");
-    service.askWithRag("conv-1", "Hello?");
+    service.ask("conv-1", "Hello?");
     verify(chatMemory).get("bob:conv-1");
   }
 
@@ -105,7 +105,7 @@ class AssistantServiceTest {
 
   @Test
   void rejectsAMissingConversationId() {
-    assertThatThrownBy(() -> service().askWithRag(" ", "Hello?"))
+    assertThatThrownBy(() -> service().ask(" ", "Hello?"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -116,7 +116,7 @@ class AssistantServiceTest {
     SecurityContextHolder.getContext().setAuthentication(authentication);
   }
 
-  private AssistantService service() {
+  private RagChatService service() {
     ChatClient.Builder builder = mock(ChatClient.Builder.class);
     ChatClient.Builder clone = mock(ChatClient.Builder.class);
     when(builder.clone()).thenReturn(clone);
@@ -124,7 +124,10 @@ class AssistantServiceTest {
     when(builder.defaultAdvisors(any(Advisor[].class))).thenReturn(builder);
     when(builder.build()).thenReturn(modelClient);
 
-    return new AssistantService(
+    TicketContextService ticketContextService = mock(TicketContextService.class);
+    when(ticketContextService.contextFor(anyString())).thenReturn("");
+
+    return new RagChatService(
         builder,
         chatMemory,
         categoryService,
@@ -132,10 +135,8 @@ class AssistantServiceTest {
         null, // ragAdvisorFactory: reached only when the model answers
         null, // ticketTools
         mock(TicketSourceRouter.class), // route() returns Optional.empty() by default
-        null, // youTrackMcpGateway
-        null, // ticketAuthorizationService
-        null, // pendingDraftStore
-        null, // conversationalIntentClassifier
+        ticketContextService,
+        null, // ticketAuthorizationService: only used when a question mentions a ticket
         promptService,
         new FinFlowProperties("onboarding", "internal-documentation", OUT_OF_SCOPE, Map.of())
     );

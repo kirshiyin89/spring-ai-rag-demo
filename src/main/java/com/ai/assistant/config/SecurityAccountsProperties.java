@@ -17,7 +17,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *         role: IT_SUPPORT
  * </pre>
  *
- * An entry with a blank username is left out, so an optional account (such as the Brewly
+ * An entry with a blank username is left out, so an optional account (such as the employee
  * login for a hosted demo) is switched off by leaving its environment variable empty.
  */
 @ConfigurationProperties(prefix = "app.security")

@@ -11,7 +11,7 @@
   </parent>
   <groupId>com.spring-ai-demo</groupId>
   <artifactId>ai-assistant</artifactId>
-  <version>0.0.0</version>
+  <version>0.0.0-SNAPSHOT</version>
   <properties>
     <java.version>25</java.version>
     <spring-ai.version>2.0.1</spring-ai.version>

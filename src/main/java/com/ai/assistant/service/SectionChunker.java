@@ -10,7 +10,7 @@ import java.util.List;
  * chunk is about one topic. Every chunk starts with a label, "page title › heading", so a short
  * chunk still carries its context when it is embedded.
  *
- * <p>Rules (measured against the Brewly and FinFlow content, see the evaluation test):
+ * <p>Rules (measured against the FinFlow documents, see DocumentRetrievalEvaluationTest):
  * <ul>
  *   <li>merge neighbouring sections until a chunk reaches {@link #MIN_CHUNK_CHARS};</li>
  *   <li>split any chunk longer than {@link #MAX_CHUNK_CHARS} at a word boundary;</li>

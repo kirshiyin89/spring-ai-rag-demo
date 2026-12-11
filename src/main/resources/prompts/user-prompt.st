@@ -16,7 +16,7 @@ information relevant to the user's question.
 
 Follow the system instructions to determine how to answer.
 
-For tenant-specific facts, products, policies, and procedures,
+For FinFlow-specific facts, policies, and procedures,
 treat the retrieved context as the source of truth.
 
 If the retrieved context does not contain relevant information,

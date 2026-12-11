@@ -12,17 +12,17 @@ class SectionChunkerTest {
   @Test
   void mergesSmallNeighbouringSectionsIntoOneChunk() {
     List<Section> sections = List.of(
-        new Section("Email", "Write to support@brewly-coffee.example."),
+        new Section("Email", "Write to servicedesk@finflow.example."),
         new Section("Phone", "Call +36 1 555 0123."),
         new Section("Postal address", "Kávé utca 12, 1051 Budapest."),
         new Section("Opening hours", "Monday to Friday: 09:00–17:00.")
     );
 
-    List<String> chunks = SectionChunker.chunk("Contact – Brewly Coffee", sections);
+    List<String> chunks = SectionChunker.chunk("IT Service Desk – FinFlow", sections);
 
     assertThat(chunks).hasSize(1);
     assertThat(chunks.getFirst())
-        .contains("support@brewly-coffee.example")
+        .contains("servicedesk@finflow.example")
         .contains("+36 1 555 0123")
         .contains("Monday to Friday");
   }
@@ -30,7 +30,7 @@ class SectionChunkerTest {
   @Test
   void doesNotRepeatTheHeadingOfTheFirstSectionInsideTheChunk() {
     List<Section> sections = List.of(
-        new Section("Email", "Write to support@brewly-coffee.example."),
+        new Section("Email", "Write to servicedesk@finflow.example."),
         new Section("Phone", "Call +36 1 555 0123.")
     );
 
@@ -38,7 +38,7 @@ class SectionChunkerTest {
 
     // The label names "Email" once, the text does not repeat it, and "Phone" stays in the text.
     assertThat(chunks).containsExactly(
-        "Contact › Email\nWrite to support@brewly-coffee.example.\nPhone\nCall +36 1 555 0123.");
+        "Contact › Email\nWrite to servicedesk@finflow.example.\nPhone\nCall +36 1 555 0123.");
   }
 
   @Test
@@ -61,10 +61,10 @@ class SectionChunkerTest {
         new Section("Opening hours", "Monday to Friday: 09:00–17:00. ".repeat(12))
     );
 
-    List<String> chunks = SectionChunker.chunk("Contact – Brewly Coffee", sections);
+    List<String> chunks = SectionChunker.chunk("IT Service Desk – FinFlow", sections);
 
     assertThat(chunks).allSatisfy(chunk ->
-        assertThat(chunk).startsWith("Contact – Brewly Coffee › Opening hours\n"));
+        assertThat(chunk).startsWith("IT Service Desk – FinFlow › Opening hours\n"));
   }
 
   @Test

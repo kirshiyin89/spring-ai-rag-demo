@@ -1,5 +1,5 @@
 # Multi-stage build: compile in one image, run in a smaller one.
-# Build:  docker build -t brewly-api .
+# Build:  docker build -t finflow-assistant .
 # Run:    see the docker run command in the deployment notes.
 
 # ---------- Stage 1: build the Spring Boot JAR ----------

@@ -1,7 +1,7 @@
 package com.ai.assistant.controller;
 
 import com.ai.assistant.controller.dto.ChatLimits;
-import com.ai.assistant.service.AssistantService;
+import com.ai.assistant.service.RagChatService;
 import com.ai.assistant.service.AuditLog;
 import com.ai.assistant.service.DocumentService;
 import com.ai.assistant.service.DocumentService.UploadedFile;
@@ -35,19 +35,19 @@ public class AdminController {
   private final DocumentService documentService;
   private final VectorStoreService vectorStoreService;
   private final PromptService promptService;
-  private final AssistantService assistantService;
+  private final RagChatService ragChatService;
   private final AuditLog auditLog;
 
   public AdminController(
       DocumentService documentService,
       VectorStoreService vectorStoreService,
       PromptService promptService,
-      AssistantService assistantService,
+      RagChatService ragChatService,
       AuditLog auditLog) {
     this.documentService = documentService;
     this.vectorStoreService = vectorStoreService;
     this.promptService = promptService;
-    this.assistantService = assistantService;
+    this.ragChatService = ragChatService;
     this.auditLog = auditLog;
   }
 
@@ -170,7 +170,7 @@ public class AdminController {
         : request.userPrompt().strip();
     PromptService.validateUser(user);
 
-    String answer = assistantService.trialAnswer(request.question(), system, user);
+    String answer = ragChatService.trial(request.question(), system, user);
     return Map.of("answer", answer == null ? "" : answer);
   }
 
