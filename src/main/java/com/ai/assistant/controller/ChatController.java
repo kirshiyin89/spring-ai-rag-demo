@@ -1,15 +1,11 @@
 package com.ai.assistant.controller;
 
-import com.ai.assistant.persistence.Tenant;
 import com.ai.assistant.service.AssistantResponse;
 import com.ai.assistant.service.AssistantService;
-import com.ai.assistant.service.CrawlAlreadyRunningException;
-import com.ai.assistant.service.CrawlIngestionService;
-import com.ai.assistant.service.CrawlIngestionService.CrawlSummary;
-import com.ai.assistant.service.CrawlSiteUnavailableException;
-import com.ai.assistant.service.PublicChatRateLimiter;
-import com.ai.assistant.service.TenantService;
-import com.ai.assistant.service.VectorStoreService;
+import com.ai.assistant.controller.dto.ChatLimits;
+import com.ai.assistant.controller.dto.ChatRequest;
+import com.ai.assistant.controller.dto.StreamChunk;
+import com.ai.assistant.service.ChatRateLimiter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.util.Map;
@@ -37,35 +33,30 @@ import reactor.core.publisher.Flux;
 public class ChatController {
 
   private final AssistantService assistantService;
-  private final VectorStoreService vectorStoreService;
-  private final TenantService tenantService;
-  private final CrawlIngestionService crawlIngestionService;
-  private final PublicChatRateLimiter rateLimiter;
+  private final ChatRateLimiter rateLimiter;
 
   /**
-   * Streams an employee's answer as server-sent events (token, done, error), the authenticated
-   * counterpart of the public Brewly stream. The conversation is keyed by the user as well as the
-   * tenant, so one employee cannot continue another employee's conversation.
+   * Streams an employee's answer as server-sent events: {@code token} for each piece of text,
+   * then {@code done}, or {@code error} if the model fails midway. Conversation memory is keyed
+   * by the signed-in user as well as the conversation ID, so one employee cannot continue
+   * another employee's conversation.
    */
   @PostMapping(path = "stream", consumes = MediaType.APPLICATION_JSON_VALUE,
       produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-  public Flux<ServerSentEvent<PublicChatController.StreamChunk>> stream(
-      @Valid @RequestBody PublicChatController.PublicChatRequest request,
+  public Flux<ServerSentEvent<StreamChunk>> stream(
+      @Valid @RequestBody ChatRequest request,
       Authentication authentication) {
 
     String username = authentication.getName();
 
     if (!rateLimiter.tryAcquire("employee:" + username)) {
-      throw new PublicChatController.RateLimitExceededException();
+      throw new RateLimitExceededException();
     }
 
-    Tenant tenant = tenantService.resolveForUsername(username);
-    String conversationKey = username + ":" + request.conversationId();
-
-    // Drafts, approvals and ticket requests follow the same rules as the JSON endpoint. They are
-    // checked first with the raw conversation ID, because drafts are stored per user and conversation.
+    // Drafts, approvals and ticket requests follow the same rules as the plain endpoint, and are
+    // checked first.
     Object workflowResponse = assistantService.draftOrTicketResponse(
-        request.conversationId(), request.question(), tenant);
+        request.conversationId(), request.question());
 
     if (workflowResponse != null) {
       String reply = workflowResponse instanceof AssistantResponse assistantResponse
@@ -73,18 +64,18 @@ public class ChatController {
           : workflowResponse.toString();
 
       return Flux.just(
-          ServerSentEvent.builder(new PublicChatController.StreamChunk(reply)).event("token").build(),
-          ServerSentEvent.builder(new PublicChatController.StreamChunk("")).event("done").build());
+          ServerSentEvent.builder(new StreamChunk(reply)).event("token").build(),
+          ServerSentEvent.builder(new StreamChunk("")).event("done").build());
     }
 
-    return assistantService.streamPublic(conversationKey, request.question(), tenant)
+    return assistantService.streamAnswer(request.conversationId(), request.question())
         .map(text -> ServerSentEvent.builder(
-            new PublicChatController.StreamChunk(text)).event("token").build())
+            new StreamChunk(text)).event("token").build())
         .concatWith(Flux.just(ServerSentEvent.builder(
-            new PublicChatController.StreamChunk("")).event("done").build()))
+            new StreamChunk("")).event("done").build()))
         .onErrorResume(e -> {
           log.warn("Streaming answer failed for {}", username, e);
-          return Flux.just(ServerSentEvent.builder(new PublicChatController.StreamChunk(
+          return Flux.just(ServerSentEvent.builder(new StreamChunk(
                   "The answer could not be completed. Please try again."))
               .event("error")
               .build());
@@ -92,7 +83,7 @@ public class ChatController {
   }
 
   // The stream endpoint answers as text/event-stream, so the error body sets its JSON type.
-  @ExceptionHandler(PublicChatController.RateLimitExceededException.class)
+  @ExceptionHandler(RateLimitExceededException.class)
   public ResponseEntity<Map<String, String>> rateLimited() {
     return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
         .contentType(MediaType.APPLICATION_JSON)
@@ -100,45 +91,12 @@ public class ChatController {
   }
 
 
-  // Crawls one tenant's website, named by slug (for example ?tenant=brewly). The start URL
-  // comes from that tenant's configuration, never from the request. Admin only.
-  @PostMapping(path = "crawl")
-  public CrawlSummary crawlWebsite(@RequestParam("tenant") String tenantSlug) {
-
-    Tenant tenant = tenantService.resolveBySlug(tenantSlug);
-
-    return crawlIngestionService.crawlWebsite(tenant);
-  }
-
-  @ExceptionHandler(CrawlSiteUnavailableException.class)
-  public ResponseEntity<String> siteUnavailable(CrawlSiteUnavailableException exception) {
-    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(exception.getMessage());
-  }
-
-  @ExceptionHandler(CrawlAlreadyRunningException.class)
-  public ResponseEntity<String> crawlAlreadyRunning(CrawlAlreadyRunningException exception) {
-    return ResponseEntity.status(HttpStatus.CONFLICT).body(exception.getMessage());
-  }
-
-  @PostMapping(path = "load-vectors")
-  public String loadVectors(Authentication authentication) {
-
-    Tenant tenant = tenantService.resolveForUsername(authentication.getName());
-
-    VectorStoreService.LoadResult result = vectorStoreService.loadDocuments(tenant);
-
-    return "Documents loaded for tenant: " + tenant.getSlug()
-        + " (indexed " + result.indexed() + ", updated " + result.updated()
-        + ", skipped " + result.skipped() + ")";
-  }
-
+  /** Plain (non-streaming) fallback that the chat widget uses when streaming is unavailable. */
   @GetMapping("/rag")
   public String rag(@RequestParam String conversationId,
-      @RequestParam @Size(max = PublicChatController.MAX_QUESTION_LENGTH) String question,
+      @RequestParam @Size(max = ChatLimits.MAX_QUESTION_LENGTH) String question,
       Authentication authentication) {
-    Tenant tenant = tenantService.resolveForUsername(authentication.getName());
-
-    Object response = assistantService.chat(conversationId, question, tenant);
+    Object response = assistantService.chat(conversationId, question);
 
     if (response instanceof AssistantResponse assistantResponse) {
       return formatResponse(assistantResponse);

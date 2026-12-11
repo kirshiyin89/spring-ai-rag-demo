@@ -1,6 +1,6 @@
 package com.ai.assistant.service;
 
-import com.ai.assistant.persistence.Tenant;
+import com.ai.assistant.config.FinFlowProperties;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -14,9 +14,7 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.rag.Query;
 import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.ai.rag.preretrieval.query.transformation.CompressionQueryTransformer;
-import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -39,7 +37,8 @@ public class AssistantService {
   private final TicketAuthorizationService ticketAuthorizationService;
   private final PendingIssueDraftStore pendingDraftStore;
   private final ConversationalIntentClassifier conversationalIntentClassifier;
-  private final TenantService tenantService;
+  private final PromptService promptService;
+  private final FinFlowProperties properties;
 
   public AssistantService(ChatClient.Builder chatClientBuilder, ChatMemory chatMemory,
       QueryCategoryService queryCategoryService,
@@ -48,7 +47,8 @@ public class AssistantService {
       TicketSourceRouter ticketSourceRouter, YouTrackMcpGateway youTrackMcpGateway,
       TicketAuthorizationService ticketAuthorizationService,
       PendingIssueDraftStore pendingDraftStore,
-      ConversationalIntentClassifier conversationalIntentClassifier, TenantService tenantService) {
+      ConversationalIntentClassifier conversationalIntentClassifier, PromptService promptService,
+      FinFlowProperties properties) {
 
     this.chatMemory = chatMemory;
     this.queryCategoryService = queryCategoryService;
@@ -62,7 +62,8 @@ public class AssistantService {
     this.ticketAuthorizationService = ticketAuthorizationService;
     this.pendingDraftStore = pendingDraftStore;
     this.conversationalIntentClassifier = conversationalIntentClassifier;
-    this.tenantService = tenantService;
+    this.promptService = promptService;
+    this.properties = properties;
 
     this.chatClient = chatClientBuilder.defaultAdvisors(
         MessageChatMemoryAdvisor.builder(chatMemory).build()).build();
@@ -70,18 +71,7 @@ public class AssistantService {
 
 
   public String askWithRag(String conversationId, String question) {
-    String username = requireCurrentUsername();
-    Tenant tenant = tenantService.resolveForUsername(username);
-
-    return askWithRag(conversationId, question, tenant);
-  }
-
-  public String askWithRag(
-      String conversationId,
-      String question,
-      Tenant tenant
-  ) {
-    PreparedAnswer prepared = prepareRagAnswer(conversationId, question, tenant);
+    PreparedAnswer prepared = prepareRagAnswer(conversationId, question);
 
     if (prepared.directAnswer() != null) {
       return prepared.directAnswer();
@@ -96,23 +86,15 @@ public class AssistantService {
    * example a clarification or out-of-scope reply) or a prompt ready to send to the model.
    * The JSON and streaming paths both use this, so their rules cannot drift apart.
    */
-  private PreparedAnswer prepareRagAnswer(
-      String conversationId,
-      String question,
-      Tenant tenant
-  ) {
-    String memoryConversationId =
-        tenantScopedConversationId(conversationId, tenant);
+  private PreparedAnswer prepareRagAnswer(String conversationId, String question) {
+    String memoryConversationId = memoryConversationId(conversationId);
 
     List<Message> history = chatMemory.get(memoryConversationId);
     log.info("History messages: {}", history.size());
     log.info("Original question: {}", question);
 
-    // Ticket lookups only run for tenants with tickets enabled. Other tenants never reach ticket data.
-    boolean ticketsEnabled = ticketsEnabled(tenant);
-
     // Check authorization before retrieving ticket information.
-    if (ticketsEnabled && ticketSourceRouter.route(question).isPresent()) {
+    if (ticketSourceRouter.route(question).isPresent()) {
       Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
       if (!ticketAuthorizationService.canReadTickets(authentication)) {
@@ -120,7 +102,7 @@ public class AssistantService {
       }
     }
 
-    String ticketContext = ticketsEnabled ? retrieveTicketContext(question) : "";
+    String ticketContext = retrieveTicketContext(question);
 
     String standaloneQuestion = question;
 
@@ -130,30 +112,19 @@ public class AssistantService {
       standaloneQuestion = compressionQueryTransformer.transform(queryWithHistory).text();
     }
 
-    String category = queryCategoryService.classify(
-        standaloneQuestion,
-        tenant
-    );
+    String category = queryCategoryService.classify(standaloneQuestion);
     log.info("Classified category: {}", category);
 
     if ("CLARIFY".equalsIgnoreCase(category) && ticketContext.isBlank()) {
-      return PreparedAnswer.direct(generateClarification(question, tenant));
+      return PreparedAnswer.direct(generateClarification(question));
     }
 
     if ("NONE".equalsIgnoreCase(category)) {
-      return PreparedAnswer.direct(
-          tenant.requireSetting(tenant.getOutOfScopeMessage(), "out-of-scope message"));
+      return PreparedAnswer.direct(properties.outOfScopeMessage());
     }
 
-    // Each tenant's persona lives in tenants.system_prompt. Never fall back to another
-    // tenant's prompt; a missing prompt is a configuration error.
-    String systemPrompt = tenant.getSystemPrompt();
-
-    if (systemPrompt == null || systemPrompt.isBlank()) {
-      throw new IllegalStateException(
-          "Tenant " + tenant.getSlug() + " has no system prompt configured"
-      );
-    }
+    // The persona: prompts/system.st, or the version an admin saved in the console.
+    String systemPrompt = promptService.systemPrompt();
 
     String userMessage = standaloneQuestion;
 
@@ -172,77 +143,46 @@ public class AssistantService {
 
 // Ticket IDs have already been handled by Java routing.
 // Don't let the model attempt a second lookup using the wrong source.
-    if (ticketsEnabled && ticketSourceRouter.route(question).isEmpty()) {
+    if (ticketSourceRouter.route(question).isEmpty()) {
       promptSpec.tools(ticketTools);
     }
 
-    var tenantFilter = new FilterExpressionBuilder()
-        .eq("tenantId", tenant.getId())
-        .build();
-
     return PreparedAnswer.model(promptSpec
-        .advisors(ragAdvisorFactory.forTenant(tenant))
+        .advisors(ragAdvisorFactory.forCurrentPrompt())
         .advisors(advisorSpec -> advisorSpec
-            .param(ChatMemory.CONVERSATION_ID, memoryConversationId)
-            .param(
-                org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever.FILTER_EXPRESSION,
-                tenantFilter
-            )));
+            .param(ChatMemory.CONVERSATION_ID, memoryConversationId)));
   }
 
   /**
    * Admin "try it": answers one question with draft prompts, without saving them. The retrieval
-   * and tenant filter match the live chat, but there is no memory, no ticket routing and no
-   * classification, so the trial leaves no trace in a conversation.
+   * matches the live chat, but there is no memory, no ticket routing and no classification, so
+   * the trial leaves no trace in a conversation.
    */
-  public String trialAnswer(String question, Tenant tenant, String systemPrompt,
-      String userPrompt) {
-    var tenantFilter = new FilterExpressionBuilder()
-        .eq("tenantId", tenant.getId())
-        .build();
-
+  public String trialAnswer(String question, String systemPrompt, String userPrompt) {
     return clarificationClient.prompt()
         .system(systemPrompt)
         .user(question)
         .advisors(ragAdvisorFactory.forUserPrompt(userPrompt))
-        .advisors(advisorSpec -> advisorSpec.param(
-            org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever.FILTER_EXPRESSION,
-            tenantFilter))
         .call()
         .content();
   }
 
   /**
-   * Answers an anonymous public visitor. Greetings, thanks and farewells get a short
-   * conversational reply. Everything else goes through the knowledge path. The draft
-   * and ticket flows are never used here.
-   */
-  public String answerPublic(String conversationId, String question, Tenant tenant) {
-    var conversationalIntent = conversationalIntentClassifier.classify(question);
-
-    if (conversationalIntent.isPresent()) {
-      return handleConversationalIntent(conversationalIntent.get()).message();
-    }
-
-    return askWithRag(conversationId, question, tenant);
-  }
-
-  /**
-   * Streaming version of {@link #answerPublic}. The checks and the setup run immediately, so
-   * a refusal or a missing tenant setting still fails before any bytes are sent. Only the
-   * final model answer arrives as a stream of text chunks.
+   * Answers a question as a stream. The checks and the setup run immediately, so a refusal or
+   * a missing setting still fails before any bytes are sent. Only the final model answer arrives
+   * as a stream of text chunks.
    *
    * <p>The memory advisor saves the full reply when the stream completes, so a dropped
    * connection cannot leave a half-written answer in the conversation history.
    */
-  public Flux<String> streamPublic(String conversationId, String question, Tenant tenant) {
+  public Flux<String> streamAnswer(String conversationId, String question) {
     var conversationalIntent = conversationalIntentClassifier.classify(question);
 
     if (conversationalIntent.isPresent()) {
       return Flux.just(handleConversationalIntent(conversationalIntent.get()).message());
     }
 
-    PreparedAnswer prepared = prepareRagAnswer(conversationId, question, tenant);
+    PreparedAnswer prepared = prepareRagAnswer(conversationId, question);
 
     if (prepared.directAnswer() != null) {
       return Flux.just(prepared.directAnswer());
@@ -264,10 +204,6 @@ public class AssistantService {
     static PreparedAnswer model(ChatClient.ChatClientRequestSpec promptSpec) {
       return new PreparedAnswer(null, promptSpec);
     }
-  }
-
-  private boolean ticketsEnabled(Tenant tenant) {
-    return tenant != null && tenant.isTicketsEnabled();
   }
 
   private String retrieveTicketContext(String question) {
@@ -398,21 +334,15 @@ public class AssistantService {
   }
 
 
-  private String generateClarification(String question, Tenant tenant) {
-    String clarificationPrompt = tenant.requireSetting(
-        tenant.getClarificationPrompt(), "clarification prompt"
-    );
-
+  private String generateClarification(String question) {
     return Objects.requireNonNull(
-        clarificationClient.prompt().system(clarificationPrompt)
+        clarificationClient.prompt().system(promptService.clarificationPrompt())
             .user(question).call().content()
     ).trim();
   }
 
 
-  public AssistantResponse prepareIssueDraft(String conversationId, String question,
-      Tenant tenant) {
-    requireTicketWorkflow(tenant);
+  public AssistantResponse prepareIssueDraft(String conversationId, String question) {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
     if (authentication == null || !authentication.isAuthenticated()) {
@@ -425,7 +355,7 @@ public class AssistantService {
     // Persist ticket intent before asking for clarification. A later reply
     // usually does not mention a ticket, so it must not be routed as general
     // chat.
-    var collectingDraft = pendingDraftStore.startCollecting(tenant.getId(), username, conversationId, question);
+    var collectingDraft = pendingDraftStore.startCollecting(username, conversationId, question);
     String systemPrompt = """
         You are the company's internal IT support assistant.
         
@@ -461,8 +391,7 @@ public class AssistantService {
         Return the response using the AssistantResponse structure.
         """;
 
-    String memoryConversationId =
-        tenantScopedConversationId(conversationId, tenant);
+    String memoryConversationId = memoryConversationId(conversationId);
 
     String conversationContext = chatMemory.get(memoryConversationId).stream()
         .map(message -> message.getMessageType() + ": " + message.getText())
@@ -521,7 +450,7 @@ public class AssistantService {
               : generated.message(), null, null);
     }
 
-    var pending = pendingDraftStore.save(tenant.getId(), username, conversationId, generated.draft());
+    var pending = pendingDraftStore.save(username, conversationId, generated.draft());
 
     return new AssistantResponse(AssistantResponse.ResponseType.APPROVAL_REQUIRED,
         "Review the proposed issue below. No ticket has been created. " + "Draft ID: "
@@ -529,11 +458,10 @@ public class AssistantService {
   }
 
 
-  public AssistantResponse approveIssueDraft(String conversationId, String draftId, Tenant tenant) {
-    requireTicketWorkflow(tenant);
+  public AssistantResponse approveIssueDraft(String conversationId, String draftId) {
     String username = requireCurrentUsername();
 
-    var claimed = pendingDraftStore.claim(tenant.getId(), username, conversationId, draftId);
+    var claimed = pendingDraftStore.claim(username, conversationId, draftId);
 
     if (claimed.isEmpty()) {
       return new AssistantResponse(AssistantResponse.ResponseType.ANSWER,
@@ -547,7 +475,7 @@ public class AssistantService {
       var createdIssue = youTrackMcpGateway.createIssue(pending.draft().summary(),
           pending.draft().description());
 
-      pendingDraftStore.complete(tenant.getId(), username, conversationId, draftId);
+      pendingDraftStore.complete(username, conversationId, draftId);
 
       return new AssistantResponse(AssistantResponse.ResponseType.ISSUE_CREATED,
           "Your YouTrack issue was created successfully: " + "[" + createdIssue.idReadable() + "]("
@@ -559,7 +487,7 @@ public class AssistantService {
       // Return the draft to PENDING. Otherwise it stays CREATING and every later message is
       // refused. The failure may have happened after YouTrack created the issue, so the
       // message asks the employee to check YouTrack before retrying.
-      pendingDraftStore.release(tenant.getId(), username, conversationId, draftId);
+      pendingDraftStore.release(username, conversationId, draftId);
 
       return new AssistantResponse(AssistantResponse.ResponseType.APPROVAL_REQUIRED,
           "Issue creation failed, or it may have been created before the error. "
@@ -570,11 +498,10 @@ public class AssistantService {
   }
 
 
-  public AssistantResponse cancelIssueDraft(String conversationId, String draftId, Tenant tenant) {
-    requireTicketWorkflow(tenant);
+  public AssistantResponse cancelIssueDraft(String conversationId, String draftId) {
     String username = requireCurrentUsername();
 
-    var pending = pendingDraftStore.get(tenant.getId(), username, conversationId);
+    var pending = pendingDraftStore.get(username, conversationId);
 
     if (pending.isEmpty() || !pending.get().draftId().equals(draftId)
         || pending.get().status() != PendingIssueDraftStore.Status.PENDING) {
@@ -583,7 +510,7 @@ public class AssistantService {
           "The draft is missing or already being processed.", null, null);
     }
 
-    boolean cancelled = pendingDraftStore.cancel(tenant.getId(), username, conversationId, draftId);
+    boolean cancelled = pendingDraftStore.cancel(username, conversationId, draftId);
 
     if (!cancelled) {
       return new AssistantResponse(AssistantResponse.ResponseType.ANSWER,
@@ -596,7 +523,7 @@ public class AssistantService {
   }
 
 
-  public AssistantResponse editIssueDraft(String conversationId, String draftId, Tenant tenant,
+  public AssistantResponse editIssueDraft(String conversationId, String draftId,
       AssistantResponse.IssueDraft updatedDraft) {
     String username = requireCurrentUsername();
 
@@ -607,7 +534,7 @@ public class AssistantService {
           "The issue summary and description cannot be blank.", null, null);
     }
 
-    var updated = pendingDraftStore.update(tenant.getId(), username, conversationId, draftId, updatedDraft);
+    var updated = pendingDraftStore.update(username, conversationId, draftId, updatedDraft);
 
     if (!updated) {
       return new AssistantResponse(AssistantResponse.ResponseType.ANSWER,
@@ -631,23 +558,11 @@ public class AssistantService {
   }
 
   public Object chat(String conversationId, String question) {
-    Tenant tenant = tenantService.resolveForUsername(
-        requireCurrentUsername()
-    );
-
-    return chat(conversationId, question, tenant);
-  }
-
-  public Object chat(
-      String conversationId,
-      String question,
-      Tenant tenant
-  ) {
-    Object workflowResponse = draftOrTicketResponse(conversationId, question, tenant);
+    Object workflowResponse = draftOrTicketResponse(conversationId, question);
 
     return workflowResponse != null
         ? workflowResponse
-        : askWithRag(conversationId, question, tenant);
+        : askWithRag(conversationId, question);
   }
 
   /**
@@ -655,11 +570,7 @@ public class AssistantService {
    * ticket requests. Returns null for a normal knowledge question. Both the JSON and the
    * streaming endpoints call this, so a draft works the same way in either one.
    */
-  public Object draftOrTicketResponse(
-      String conversationId,
-      String question,
-      Tenant tenant
-  ) {
+  public Object draftOrTicketResponse(String conversationId, String question) {
 
     String username = requireCurrentUsername();
 
@@ -669,7 +580,7 @@ public class AssistantService {
         conversationId
     );
 
-    var pending = pendingDraftStore.get(tenant.getId(), username, conversationId);
+    var pending = pendingDraftStore.get(username, conversationId);
 
     log.info("Chat request: conversationId={}, question={}", conversationId, question);
 
@@ -690,7 +601,7 @@ public class AssistantService {
                   + "clarification, or provide the missing issue details.", null, null);
         }
 
-        return prepareIssueDraft(conversationId, question, tenant);
+        return prepareIssueDraft(conversationId, question);
       }
       if (draft.status() == PendingIssueDraftStore.Status.CREATING) {
         return new AssistantResponse(AssistantResponse.ResponseType.APPROVAL_REQUIRED,
@@ -700,7 +611,7 @@ public class AssistantService {
 
       // Handle unambiguous approvals without another LLM call.
       if (isExplicitApproval(question)) {
-        return approveIssueDraft(conversationId, draft.draftId(), tenant);
+        return approveIssueDraft(conversationId, draft.draftId());
       }
 
       var action = interpretDraftResponse(
@@ -710,9 +621,9 @@ public class AssistantService {
 
       return switch (action.action()) {
 
-        case APPROVE -> approveIssueDraft(conversationId, draft.draftId(), tenant);
+        case APPROVE -> approveIssueDraft(conversationId, draft.draftId());
 
-        case CANCEL -> cancelIssueDraft(conversationId, draft.draftId(), tenant);
+        case CANCEL -> cancelIssueDraft(conversationId, draft.draftId());
 
         case EDIT -> {
 
@@ -726,7 +637,7 @@ public class AssistantService {
                 "I couldn't update the draft. " + "Please describe the changes.");
           }
 
-          yield editIssueDraft(conversationId, draft.draftId(), tenant, updatedDraft);
+          yield editIssueDraft(conversationId, draft.draftId(), updatedDraft);
         }
 
         case ASK_QUESTION, KEEP_PENDING -> {
@@ -751,12 +662,8 @@ public class AssistantService {
 
 // Detect new ticket intent.
     if (isTicketRequest(question)) {
-      if (!tenant.isTicketsEnabled()) {
-        return new AssistantResponse(AssistantResponse.ResponseType.ANSWER,
-            "Ticket workflows are not enabled for this tenant.", null, null);
-      }
       log.info("Ticket request detected: {}", isTicketRequest(question));
-      return prepareIssueDraft(conversationId, question, tenant);
+      return prepareIssueDraft(conversationId, question);
     }
 
     // Not a draft, conversational or ticket message: the caller answers it from the knowledge base.
@@ -959,12 +866,7 @@ public class AssistantService {
     );
   }
 
-  public void rememberImageAnalysis(
-      String conversationId,
-      String question,
-      String analysis,
-      Tenant tenant
-  ) {
+  public void rememberImageAnalysis(String conversationId, String question, String analysis) {
     String userMessage = (question == null || question.isBlank())
         ? "The employee uploaded a screenshot for analysis."
         : "The employee uploaded a screenshot and asked: " + question;
@@ -975,8 +877,7 @@ public class AssistantService {
         %s
         """.formatted(analysis);
 
-    String memoryConversationId =
-        tenantScopedConversationId(conversationId, tenant);
+    String memoryConversationId = memoryConversationId(conversationId);
 
     chatMemory.add(
         memoryConversationId,
@@ -989,30 +890,17 @@ public class AssistantService {
     log.info("Image analysis added to conversation memory: {}", conversationId);
   }
 
-  private void requireTicketWorkflow(Tenant tenant) {
-    if (tenant == null || !tenant.isTicketsEnabled()) {
-      throw new org.springframework.security.access.AccessDeniedException(
-          "Ticket workflows are not enabled for this tenant.");
-    }
-  }
-
-  private String tenantScopedConversationId(
-      String conversationId,
-      Tenant tenant
-  ) {
-    if (tenant == null || tenant.getId() == null) {
-      throw new IllegalArgumentException(
-          "A valid tenant is required for conversation memory"
-      );
-    }
-
+  /**
+   * The key under which a conversation is stored in chat memory: the signed-in user plus the
+   * conversation ID from the browser. Every feature (chat, streaming, screenshots, drafts) uses
+   * this one key, so one employee can never read or continue another employee's conversation.
+   */
+  private String memoryConversationId(String conversationId) {
     if (conversationId == null || conversationId.isBlank()) {
-      throw new IllegalArgumentException(
-          "Conversation ID cannot be empty"
-      );
+      throw new IllegalArgumentException("Conversation ID cannot be empty");
     }
 
-    return "tenant-" + tenant.getId() + ":" + conversationId;
+    return requireCurrentUsername() + ":" + conversationId;
   }
 
 }

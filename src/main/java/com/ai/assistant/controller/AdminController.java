@@ -1,14 +1,14 @@
 package com.ai.assistant.controller;
 
-import com.ai.assistant.persistence.Tenant;
+import com.ai.assistant.controller.dto.ChatLimits;
 import com.ai.assistant.service.AssistantService;
-import com.ai.assistant.service.TenantAuditLog;
-import com.ai.assistant.service.TenantDocumentService;
-import com.ai.assistant.service.TenantDocumentService.UploadedFile;
-import com.ai.assistant.service.TenantPromptService;
-import com.ai.assistant.service.TenantService;
+import com.ai.assistant.service.AuditLog;
+import com.ai.assistant.service.DocumentService;
+import com.ai.assistant.service.DocumentService.UploadedFile;
+import com.ai.assistant.service.PromptService;
 import com.ai.assistant.service.VectorStoreService;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -27,31 +27,23 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/**
- * Admin console API for one tenant's documents, prompts and audit log.
- *
- * <p>The tenant is always the one the logged-in admin belongs to. No request can name another
- * tenant, so an admin cannot change another tenant's data.
- */
+/** Admin console API for the knowledge documents, the prompts and the audit log. */
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
 
-  private final TenantService tenantService;
-  private final TenantDocumentService documentService;
+  private final DocumentService documentService;
   private final VectorStoreService vectorStoreService;
-  private final TenantPromptService promptService;
+  private final PromptService promptService;
   private final AssistantService assistantService;
-  private final TenantAuditLog auditLog;
+  private final AuditLog auditLog;
 
   public AdminController(
-      TenantService tenantService,
-      TenantDocumentService documentService,
+      DocumentService documentService,
       VectorStoreService vectorStoreService,
-      TenantPromptService promptService,
+      PromptService promptService,
       AssistantService assistantService,
-      TenantAuditLog auditLog) {
-    this.tenantService = tenantService;
+      AuditLog auditLog) {
     this.documentService = documentService;
     this.vectorStoreService = vectorStoreService;
     this.promptService = promptService;
@@ -68,36 +60,34 @@ public class AdminController {
   // ------------------------------------------------------------------ documents
 
   @GetMapping("/documents")
-  public List<TenantDocumentService.DocumentSummary> listDocuments(Authentication authentication) {
-    return documentService.list(tenantFor(authentication));
+  public List<DocumentService.DocumentSummary> listDocuments() {
+    return documentService.list();
   }
 
   @PostMapping(path = "/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-  public List<TenantDocumentService.UploadResult> uploadDocuments(
+  public List<DocumentService.UploadResult> uploadDocuments(
       @RequestParam("files") List<MultipartFile> files,
       Authentication authentication) throws IOException {
 
-    Tenant tenant = tenantFor(authentication);
-    List<UploadedFile> uploads = new java.util.ArrayList<>();
+    List<UploadedFile> uploads = new ArrayList<>();
 
     for (MultipartFile file : files) {
       uploads.add(new UploadedFile(file.getOriginalFilename(), file.getBytes()));
     }
 
-    List<TenantDocumentService.UploadResult> results =
-        documentService.save(tenant, uploads, authentication.getName());
+    List<DocumentService.UploadResult> results =
+        documentService.save(uploads, authentication.getName());
 
-    long saved = results.stream().filter(TenantDocumentService.UploadResult::saved).count();
-    auditLog.record(tenant.getId(), authentication.getName(), "DOCUMENTS_UPLOADED",
+    long saved = results.stream().filter(DocumentService.UploadResult::saved).count();
+    auditLog.record(authentication.getName(), "DOCUMENTS_UPLOADED",
         saved + " of " + results.size() + " files saved");
 
     return results;
   }
 
   @GetMapping(path = "/documents/{filename:.+}", produces = MediaType.TEXT_PLAIN_VALUE)
-  public ResponseEntity<String> readDocument(@PathVariable String filename,
-      Authentication authentication) {
-    return documentService.find(tenantFor(authentication), filename)
+  public ResponseEntity<String> readDocument(@PathVariable String filename) {
+    return documentService.find(filename)
         .map(document -> ResponseEntity.ok(document.content()))
         .orElse(ResponseEntity.notFound().build());
   }
@@ -105,25 +95,21 @@ public class AdminController {
   @DeleteMapping("/documents/{filename:.+}")
   public ResponseEntity<Void> deleteDocument(@PathVariable String filename,
       Authentication authentication) {
-    Tenant tenant = tenantFor(authentication);
 
-    if (!documentService.delete(tenant, filename)) {
+    if (!documentService.delete(filename)) {
       return ResponseEntity.notFound().build();
     }
 
-    auditLog.record(tenant.getId(), authentication.getName(), "DOCUMENT_DELETED", filename);
+    auditLog.record(authentication.getName(), "DOCUMENT_DELETED", filename);
     return ResponseEntity.noContent().build();
   }
 
   /** Re-indexes every document whose content changed since its last load. */
   @PostMapping("/documents/load")
-  public VectorStoreService.LoadResult loadDocuments(Authentication authentication)
-      throws IOException {
-    Tenant tenant = tenantFor(authentication);
+  public VectorStoreService.LoadResult loadDocuments(Authentication authentication) {
+    VectorStoreService.LoadResult result = vectorStoreService.loadDocuments();
 
-    VectorStoreService.LoadResult result = vectorStoreService.loadDocuments(tenant);
-
-    auditLog.record(tenant.getId(), authentication.getName(), "DOCUMENTS_LOADED",
+    auditLog.record(authentication.getName(), "DOCUMENTS_LOADED",
         "indexed " + result.indexed() + ", updated " + result.updated()
             + ", skipped " + result.skipped());
     return result;
@@ -132,84 +118,70 @@ public class AdminController {
   // ------------------------------------------------------------------ prompts
 
   @GetMapping("/prompts")
-  public TenantPromptService.Prompts currentPrompts(Authentication authentication) {
-    return promptService.current(tenantFor(authentication));
+  public PromptService.Prompts currentPrompts() {
+    return promptService.current();
   }
 
   @PutMapping("/prompts")
-  public TenantPromptService.Prompts updatePrompts(@RequestBody PromptUpdate update,
+  public PromptService.Prompts updatePrompts(@RequestBody PromptUpdate update,
       Authentication authentication) {
-    Tenant tenant = tenantFor(authentication);
+    promptService.update(update.systemPrompt(), update.userPrompt(), authentication.getName());
 
-    promptService.update(tenant, update.systemPrompt(), update.userPrompt(),
-        authentication.getName());
-
-    return promptService.current(tenant);
+    return promptService.current();
   }
 
   @PostMapping("/prompts/reset-user")
-  public TenantPromptService.Prompts resetUserPrompt(Authentication authentication) {
-    Tenant tenant = tenantFor(authentication);
+  public PromptService.Prompts resetUserPrompt(Authentication authentication) {
+    promptService.resetUserPrompt(authentication.getName());
 
-    promptService.resetUserPrompt(tenant, authentication.getName());
-
-    return promptService.current(tenant);
+    return promptService.current();
   }
 
   /** Previous values of one prompt. {@code kind} is SYSTEM or USER. */
   @GetMapping("/prompts/history")
-  public List<TenantPromptService.Version> promptHistory(@RequestParam String kind,
-      Authentication authentication) {
-    return promptService.history(tenantFor(authentication), kind);
+  public List<PromptService.Version> promptHistory(@RequestParam String kind) {
+    return promptService.history(kind);
   }
 
   @PostMapping("/prompts/versions/{versionId}/rollback")
-  public TenantPromptService.Prompts rollbackPrompt(@PathVariable long versionId,
+  public PromptService.Prompts rollbackPrompt(@PathVariable long versionId,
       Authentication authentication) {
-    Tenant tenant = tenantFor(authentication);
+    promptService.rollback(versionId, authentication.getName());
 
-    promptService.rollback(tenant, versionId, authentication.getName());
-
-    return promptService.current(tenant);
+    return promptService.current();
   }
 
   /** Answers one question with draft prompts. Nothing is saved and no conversation is kept. */
   @PostMapping("/prompts/try")
-  public Map<String, String> tryPrompts(@RequestBody TryRequest request,
-      Authentication authentication) {
-    Tenant tenant = tenantFor(authentication);
+  public Map<String, String> tryPrompts(@RequestBody TryRequest request) {
 
     if (request.question() == null || request.question().isBlank()) {
       throw new IllegalArgumentException("Enter a question to try.");
     }
-    if (request.question().length() > PublicChatController.MAX_QUESTION_LENGTH) {
+    if (request.question().length() > ChatLimits.MAX_QUESTION_LENGTH) {
       throw new IllegalArgumentException("The question is too long.");
     }
 
     String system = request.systemPrompt() == null ? "" : request.systemPrompt().strip();
-    TenantPromptService.validateSystem(system);
+    PromptService.validateSystem(system);
 
     String user = request.userPrompt() == null || request.userPrompt().isBlank()
-        ? promptService.current(tenant).defaultUserPrompt()
+        ? promptService.defaultUserPrompt()
         : request.userPrompt().strip();
-    TenantPromptService.validateUser(user);
+    PromptService.validateUser(user);
 
-    String answer = assistantService.trialAnswer(request.question(), tenant, system, user);
+    String answer = assistantService.trialAnswer(request.question(), system, user);
     return Map.of("answer", answer == null ? "" : answer);
   }
 
   // ------------------------------------------------------------------ audit
 
   @GetMapping("/audit")
-  public List<TenantAuditLog.Entry> audit(Authentication authentication) {
-    return auditLog.recent(tenantFor(authentication).getId(), 100);
+  public List<AuditLog.Entry> audit() {
+    return auditLog.recent(100);
   }
 
-  // ------------------------------------------------------------------ helpers
-
-  private Tenant tenantFor(Authentication authentication) {
-    return tenantService.resolveForUsername(authentication.getName());
-  }
+  // ------------------------------------------------------------------ errors
 
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException exception) {

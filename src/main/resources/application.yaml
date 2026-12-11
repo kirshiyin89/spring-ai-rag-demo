@@ -18,7 +18,7 @@ spring:
       max-request-size: 20MB
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/ragdb
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/finflow}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
   liquibase:
@@ -44,22 +44,32 @@ spring:
       type: pgvector
       pgvector:
         initialize-schema: true
-  jpa:
-    hibernate:
-      ddl-auto: validate
 
 app:
+  finflow:
+    # Stored as metadata on every indexed chunk.
+    knowledge-source: onboarding
+    knowledge-document-type: internal-documentation
+    # The reply to a question the classifier marks as unrelated to FinFlow.
+    out-of-scope-message: "I can help with FinFlow company documentation, employee onboarding, internal IT support, and YouTrack tickets. I can't answer general knowledge questions."
+    # Extra metadata per document. "[*]" holds the defaults for files without their own entry.
+    document-metadata:
+      "[*]": { category: other, department: IT }
+      "[company-overview.md]": { category: company, department: IT }
+      "[new-employee-onboarding.md]": { category: onboarding, department: IT }
+      "[gitlab-access.md]": { category: access, department: IT }
+      "[vpn-and-wlan-access.md]": { category: network, department: IT }
+      "[laptop-request.md]": { category: hardware, department: IT }
+      "[equipment-request.md]": { category: hardware, department: IT }
+      "[software-license-request.md]": { category: software, department: IT }
   rag:
     # Minimum similarity for a chunk to be used. Measured with the local embedding model:
     # 0.35 dropped correct answers (scores of 0.24-0.34); 0.25 kept them with no off-topic
-    # noise, and 0.15 added noise without adding answers. See ChunkingStrategyEvaluationTest.
+    # noise, and 0.15 added noise without adding answers. See DocumentRetrievalEvaluationTest.
     similarity-threshold: 0.25
-  public-chat:
-    # Origins allowed to call the anonymous Brewly chat endpoint (comma-separated).
-    allowed-origins: ${PUBLIC_CHAT_ALLOWED_ORIGINS:http://localhost:3000}
-    # Per client IP limit for the anonymous endpoint.
-    max-requests-per-minute: 10
   chat:
+    # Questions allowed per employee per minute on the streaming endpoint.
+    max-requests-per-minute: 10
     memory:
       # Messages sent to the model per conversation (sliding window).
       max-messages: 20
@@ -67,20 +77,9 @@ app:
       max-conversations: 1000
       # A conversation with no activity for this long is forgotten.
       idle-timeout: 2h
-  crawler:
-    max-pages: 50
-    max-depth: 5
-    request-timeout: 10s
-    # Each tenant's start URL lives in tenants.crawl_start_url. These settings apply to every
-    # tenant that has one. Nightly crawl at 02:00 Budapest time. Cron fields: sec min hour day month weekday.
-    cron: "0 0 2 * * *"
-    zone: Europe/Budapest
-    # If a site is offline, retry after this delay, up to max-attempts times in total.
-    retry-delay: 1h
-    max-attempts: 3
   drafts:
     cleanup:
-      # Nightly at 02:30 Budapest time, after the 02:00 crawl.
+      # Nightly at 02:30 Budapest time, nightly.
       cron: "0 30 2 * * *"
       zone: Europe/Budapest
       # Drafts not changed for this long are deleted, whatever their status.
@@ -93,7 +92,7 @@ app:
       base-url: https://curiousdevscorner.youtrack.cloud/
       shared-secret: ${MCP_SHARED_SECRET}
   security:
-    # Login accounts. An entry with an empty username is left out (the Brewly login is optional).
+    # Login accounts. An entry with an empty username is left out (the employee login is optional).
     accounts:
       - username: ${DB_USERNAME}
         password: ${DB_PASSWORD}
@@ -104,9 +103,6 @@ app:
       - username: ${IT_ADMIN_USERNAME}
         password: ${IT_ADMIN_PASSWORD}
         role: IT_ADMIN
-      - username: ${BREWLY_USERNAME:}
-        password: ${BREWLY_PASSWORD:}
-        role: USER
       # FinFlow employee test account. Empty in .env means no account.
       - username: ${FINFLOW_TEST_USERNAME:}
         password: ${FINFLOW_TEST_PASSWORD:}
@@ -118,12 +114,6 @@ app:
         model: whisper-large-v3-turbo
   image-analysis:
     model: qwen/qwen3.8-27b
-
-  tenancy:
-    # Login usernames per tenant slug (comma-separated). A new tenant needs a new entry here.
-    users:
-      finflow: "${DB_USERNAME},${IT_SUPPORT_USERNAME},${IT_ADMIN_USERNAME},${FINFLOW_TEST_USERNAME:}"
-      brewly: ${BREWLY_USERNAME:}
 
 logging:
   level:

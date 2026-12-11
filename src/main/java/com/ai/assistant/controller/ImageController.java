@@ -1,9 +1,8 @@
 package com.ai.assistant.controller;
 
-import com.ai.assistant.persistence.Tenant;
+import com.ai.assistant.controller.dto.ChatLimits;
 import com.ai.assistant.service.AssistantService;
 import com.ai.assistant.service.ImageAnalysisService;
-import com.ai.assistant.service.TenantService;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,8 +24,6 @@ public class ImageController {
 
   private final AssistantService assistantService;
 
-  private final TenantService tenantService;
-
 
   @PostMapping(
       value = "/analyze",
@@ -35,7 +32,7 @@ public class ImageController {
   public ResponseEntity<String> analyzeImage(
       @RequestParam String conversationId,
       @RequestPart("image") MultipartFile image,
-      @RequestParam(required = false) @Size(max = PublicChatController.MAX_QUESTION_LENGTH)
+      @RequestParam(required = false) @Size(max = ChatLimits.MAX_QUESTION_LENGTH)
       String question,
       Authentication authentication
   ) {
@@ -59,10 +56,6 @@ public class ImageController {
           .body("Only PNG and JPEG images are supported.");
     }
 
-    Tenant tenant = tenantService.resolveForUsername(
-        authentication.getName()
-    );
-
     try {
       String analysis = imageAnalysisService.analyzeImage(
           image.getBytes(),
@@ -70,12 +63,7 @@ public class ImageController {
           question
       );
 
-      assistantService.rememberImageAnalysis(
-          conversationId,
-          question,
-          analysis,
-          tenant
-      );
+      assistantService.rememberImageAnalysis(conversationId, question, analysis);
 
       return ResponseEntity.ok(analysis);
 

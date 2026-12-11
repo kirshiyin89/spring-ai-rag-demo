@@ -1,127 +1,143 @@
-//package com.ai.assistant.service;
-//
-//import static org.assertj.core.api.Assertions.assertThat;
-//import static org.mockito.ArgumentMatchers.any;
-//import static org.mockito.ArgumentMatchers.anyString;
-//import static org.mockito.Mockito.mock;
-//import static org.mockito.Mockito.never;
-//import static org.mockito.Mockito.verify;
-//import static org.mockito.Mockito.when;
-//
-//import java.util.List;
-//
-//import org.junit.jupiter.api.BeforeEach;
-//import org.junit.jupiter.api.Test;
-//import org.springframework.ai.chat.client.ChatClient;
-//import org.springframework.ai.chat.client.ChatClient.CallResponseSpec;
-//import org.springframework.ai.chat.client.ChatClient.ChatClientRequestSpec;
-//import org.springframework.ai.chat.client.advisor.api.Advisor;
-//import org.springframework.ai.chat.memory.ChatMemory;
-//import org.springframework.core.io.Resource;
-//
-//class AssistantServiceTest {
-//
-//  private ChatClient chatClient;
-//  private ChatClient rewriteChatClient;
-//  private ChatClient.ChatClientRequestSpec rewriteRequestSpec;
-//  private ChatClient.CallResponseSpec rewriteResponseSpec;
-//
-//  private QueryCategoryService queryCategoryService;
-//  private DocumentRetrievalService documentRetrievalService;
-//  private AssistantService assistantService;
-//
-//  @BeforeEach
-//  void setUp() {
-//    ChatClient.Builder chatClientBuilder =
-//        mock(ChatClient.Builder.class);
-//    ChatClient.Builder rewriteClientBuilder =
-//        mock(ChatClient.Builder.class);
-//
-//    chatClient = mock(ChatClient.class);
-//    rewriteChatClient = mock(ChatClient.class);
-//    ChatMemory chatMemory = mock(ChatMemory.class);
-//
-//    rewriteRequestSpec = mock(ChatClientRequestSpec.class);
-//    rewriteResponseSpec = mock(CallResponseSpec.class);
-//
-//    queryCategoryService = mock(QueryCategoryService.class);
-//    documentRetrievalService = mock(DocumentRetrievalService.class);
-//
-//    // The cloned builder creates the client without memory.
-//    when(chatClientBuilder.clone())
-//        .thenReturn(rewriteClientBuilder);
-//    when(rewriteClientBuilder.build())
-//        .thenReturn(rewriteChatClient);
-//
-//    // The original builder creates the client with memory.
-//    when(chatClientBuilder.defaultAdvisors(any(Advisor[].class)))
-//        .thenReturn(chatClientBuilder);
-//    when(chatClientBuilder.build())
-//        .thenReturn(chatClient);
-//
-//    // Mock the fluent query-rewriting / clarification call.
-//    when(rewriteChatClient.prompt())
-//        .thenReturn(rewriteRequestSpec);
-//    when(rewriteRequestSpec.system(anyString()))
-//        .thenReturn(rewriteRequestSpec);
-//    when(rewriteRequestSpec.user(anyString()))
-//        .thenReturn(rewriteRequestSpec);
-//    when(rewriteRequestSpec.call())
-//        .thenReturn(rewriteResponseSpec);
-//
-//    assistantService = new AssistantService(
-//        chatClientBuilder,
-//        chatMemory,
-//        mock(Resource.class),
-//        mock(Resource.class),
-//        queryCategoryService,
-//        documentRetrievalService
-//    );
-//  }
-//
-//  @Test
-//  void shouldReturnFallbackWhenNoDocumentsAreRetrieved() {
-//    String question = "What is the annual training budget?";
-//    String rewrittenQuestion = "annual training budget policy";
-//
-//    when(queryCategoryService.classify(question))
-//        .thenReturn("hr");
-//    when(rewriteResponseSpec.content())
-//        .thenReturn(rewrittenQuestion);
-//    when(documentRetrievalService.retrieve(rewrittenQuestion, "hr"))
-//        .thenReturn(List.of());
-//
-//    String answer = assistantService.askWithRag("alice", question);
-//
-//    assertThat(answer)
-//        .contains("I couldn't find relevant information")
-//        .contains("available FinFlow documentation");
-//
-//    verify(queryCategoryService).classify(question);
-//    verify(documentRetrievalService)
-//        .retrieve(question, "hr");
-//    verify(chatClient, never()).prompt();
-//  }
-//
-//  @Test
-//  void shouldGenerateClarificationWithoutRetrievingDocuments() {
-//    String question = "How do I get access?";
-//    String clarification =
-//        "What do you need access to: GitLab, VPN, or something else?";
-//
-//    when(queryCategoryService.classify(question))
-//        .thenReturn("CLARIFY");
-//    when(rewriteResponseSpec.content())
-//        .thenReturn(clarification);
-//
-//    String answer = assistantService.askWithRag("alice", question);
-//
-//    assertThat(answer).isEqualTo(clarification);
-//
-//    verify(queryCategoryService).classify(question);
-//    verify(rewriteChatClient).prompt();
-//    verify(documentRetrievalService, never())
-//        .retrieve(anyString(), anyString());
-//    verify(chatClient, never()).prompt();
-//  }
-//}
+package com.ai.assistant.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.ai.assistant.config.FinFlowProperties;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.api.Advisor;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+/**
+ * The decisions the assistant makes before it calls the model: out-of-scope questions, vague
+ * questions, and which conversation memory a question belongs to.
+ */
+class AssistantServiceTest {
+
+  private static final String OUT_OF_SCOPE = "I can only help with FinFlow topics.";
+
+  private ChatMemory chatMemory;
+  private QueryCategoryService categoryService;
+  private PromptService promptService;
+  private ChatClient modelClient;
+  private ChatClient.ChatClientRequestSpec spec;
+
+  @BeforeEach
+  void setUp() {
+    signIn("alice");
+
+    chatMemory = mock(ChatMemory.class);
+    when(chatMemory.get(anyString())).thenReturn(List.of());
+
+    categoryService = mock(QueryCategoryService.class);
+    promptService = mock(PromptService.class);
+
+    modelClient = mock(ChatClient.class);
+    spec = mock(ChatClient.ChatClientRequestSpec.class);
+    ChatClient.CallResponseSpec call = mock(ChatClient.CallResponseSpec.class);
+    when(modelClient.prompt()).thenReturn(spec);
+    when(spec.system(anyString())).thenReturn(spec);
+    when(spec.user(anyString())).thenReturn(spec);
+    when(spec.call()).thenReturn(call);
+    when(call.content()).thenReturn("Which laptop do you mean?");
+  }
+
+  @AfterEach
+  void signOut() {
+    SecurityContextHolder.clearContext();
+  }
+
+  @Test
+  void answersWithTheConfiguredMessageWhenTheQuestionIsOutOfScope() {
+    when(categoryService.classify(anyString())).thenReturn("NONE");
+
+    String answer = service().askWithRag("conv-1", "Who won the match?");
+
+    assertThat(answer).isEqualTo(OUT_OF_SCOPE);
+  }
+
+  @Test
+  void clarifiesWithTheClarificationPrompt() {
+    when(categoryService.classify(anyString())).thenReturn("CLARIFY");
+    when(promptService.clarificationPrompt()).thenReturn("Ask one question about the laptop.");
+
+    String answer = service().askWithRag("conv-1", "Tell me about it");
+
+    assertThat(answer).isEqualTo("Which laptop do you mean?");
+    verify(spec).system(eq("Ask one question about the laptop."));
+  }
+
+  @Test
+  void keepsEachEmployeesConversationInTheirOwnMemory() {
+    when(categoryService.classify(anyString())).thenReturn("NONE");
+    AssistantService service = service();
+
+    service.askWithRag("conv-1", "Hello?");
+    verify(chatMemory).get("alice:conv-1");
+
+    // Another employee uses the same conversation ID and must not reach Alice's memory.
+    signIn("bob");
+    service.askWithRag("conv-1", "Hello?");
+    verify(chatMemory).get("bob:conv-1");
+  }
+
+  @Test
+  void rememberedScreenshotsUseTheSameMemoryKeyAsChat() {
+    service().rememberImageAnalysis("conv-1", "What is this error?", "Account is locked");
+
+    verify(chatMemory).add(eq("alice:conv-1"), any(List.class));
+  }
+
+  @Test
+  void rejectsAMissingConversationId() {
+    assertThatThrownBy(() -> service().askWithRag(" ", "Hello?"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private static void signIn(String username) {
+    TestingAuthenticationToken authentication =
+        new TestingAuthenticationToken(username, "n/a", "ROLE_USER");
+    authentication.setAuthenticated(true);
+    SecurityContextHolder.getContext().setAuthentication(authentication);
+  }
+
+  private AssistantService service() {
+    ChatClient.Builder builder = mock(ChatClient.Builder.class);
+    ChatClient.Builder clone = mock(ChatClient.Builder.class);
+    when(builder.clone()).thenReturn(clone);
+    when(clone.build()).thenReturn(modelClient);
+    when(builder.defaultAdvisors(any(Advisor[].class))).thenReturn(builder);
+    when(builder.build()).thenReturn(modelClient);
+
+    return new AssistantService(
+        builder,
+        chatMemory,
+        categoryService,
+        null, // compressionQueryTransformer: only used when the conversation has history
+        null, // ragAdvisorFactory: reached only when the model answers
+        null, // ticketTools
+        mock(TicketSourceRouter.class), // route() returns Optional.empty() by default
+        null, // youTrackMcpGateway
+        null, // ticketAuthorizationService
+        null, // pendingDraftStore
+        null, // conversationalIntentClassifier
+        promptService,
+        new FinFlowProperties("onboarding", "internal-documentation", OUT_OF_SCOPE, Map.of())
+    );
+  }
+}

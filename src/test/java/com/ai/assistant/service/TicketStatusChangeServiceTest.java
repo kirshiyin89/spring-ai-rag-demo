@@ -38,6 +38,11 @@ class TicketStatusChangeServiceTest {
     ticketService = mock(TicketService.class);
     repository = mock(TicketStatusChangeRepository.class);
 
+    // Every ticket ID exists unless a test says otherwise.
+    when(ticketService.findTicket(anyString())).thenAnswer(invocation -> Optional.of(
+        new Ticket(invocation.getArgument(0), "In Progress", "VPN connection fails",
+            "IT Support")));
+
     storedRequests.clear();
 
     when(repository.findById(any(UUID.class)))

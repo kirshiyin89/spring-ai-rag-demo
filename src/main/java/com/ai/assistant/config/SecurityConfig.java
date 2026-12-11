@@ -1,12 +1,8 @@
 package com.ai.assistant.config;
 
-import com.ai.assistant.persistence.Tenant;
-import com.ai.assistant.service.TenantService;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
@@ -20,52 +16,24 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
-import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
 public class SecurityConfig {
 
-  // Anonymous chat for public website widgets. The endpoint itself only answers for tenants
-  // with public chat enabled, so this path can match every tenant.
-  private static final String PUBLIC_CHAT_PATH = "/api/public/*/chat";
-  // The streaming variant of the same question. Path patterns do not overlap, so it needs its own entry.
-  private static final String PUBLIC_CHAT_STREAM_PATH = "/api/public/*/chat/stream";
-
-  @Value("${app.public-chat.allowed-origins:http://localhost:3000}")
-  private String[] publicChatAllowedOrigins;
+  /** The page every user is sent to after signing in. */
+  public static final String LANDING_PATH = "/finflow/index.html";
 
   @Bean
-  CorsConfigurationSource corsConfigurationSource() {
-    CorsConfiguration configuration = new CorsConfiguration();
-    configuration.setAllowedOrigins(List.of(publicChatAllowedOrigins));
-    configuration.setAllowedMethods(List.of(HttpMethod.POST.name(), HttpMethod.OPTIONS.name()));
-    configuration.setAllowedHeaders(List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
-    // The widget never sends cookies, so credentials are not allowed.
-    configuration.setAllowCredentials(false);
-    configuration.setMaxAge(600L);
-
-    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-    source.registerCorsConfiguration(PUBLIC_CHAT_PATH, configuration);
-    source.registerCorsConfiguration(PUBLIC_CHAT_STREAM_PATH, configuration);
-    return source;
-  }
-
-  @Bean
-  SecurityFilterChain securityFilterChain(HttpSecurity http, TenantService tenantService)
-      throws Exception {
+  SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
     return http
-        // Enable CSRF protection using a cookie-based token.
-        // The public Brewly chat is anonymous and sends no cookies or credentials,
-        // so it does not need a CSRF token.
+        // CSRF protection with a cookie-based token. The pages are same-origin, so they read the
+        // token from /api/chat/csrf and send it back in a header on every POST.
         .csrf(csrf -> csrf
             .csrfTokenRepository(
                 CookieCsrfTokenRepository.withHttpOnlyFalse()
@@ -73,11 +41,7 @@ public class SecurityConfig {
             .csrfTokenRequestHandler(
                 new CsrfTokenRequestAttributeHandler()
             )
-            .ignoringRequestMatchers(PUBLIC_CHAT_PATH, PUBLIC_CHAT_STREAM_PATH)
         )
-
-        // Cross-origin access for the public website widget only.
-        .cors(Customizer.withDefaults())
 
         // Create an HTTP session when authentication succeeds.
         .sessionManagement(session -> session
@@ -95,37 +59,11 @@ public class SecurityConfig {
                 "/actuator/health/**"
             ).permitAll()
 
-            // Anonymous chat for public website visitors (rate-limited, public tenants only).
-            .requestMatchers(
-                HttpMethod.POST,
-                PUBLIC_CHAT_PATH,
-                PUBLIC_CHAT_STREAM_PATH
-            ).permitAll()
-
-            // Protect the chatbot frontend.
-            .requestMatchers(
-                "/index.html",
-                "/app.js",
-                "/styles.css"
-            ).authenticated()
-
             // Image analysis endpoint.
             .requestMatchers(
                 HttpMethod.POST,
                 "/api/images/analyze"
             ).authenticated()
-
-            // Only ADMIN can load vector documents.
-            .requestMatchers(
-                org.springframework.http.HttpMethod.POST,
-                "/api/chat/load-vectors"
-            ).hasAnyRole("IT_ADMIN", "ADMIN")
-
-            // Only ADMIN can crawl the Brewly website.
-            .requestMatchers(
-                org.springframework.http.HttpMethod.POST,
-                "/api/chat/crawl"
-            ).hasAnyRole("IT_ADMIN", "ADMIN")
 
             // Only IT_ADMIN can approve ticket changes.
             .requestMatchers(
@@ -141,25 +79,6 @@ public class SecurityConfig {
                 "/api/youtrack/review"
             ).hasAnyRole("IT_SUPPORT", "IT_ADMIN", "ADMIN")
 
-            // Issue draft creation.
-            .requestMatchers(
-                org.springframework.http.HttpMethod.POST,
-                "/api/chat/issue-draft"
-            ).hasAnyRole("IT_SUPPORT", "IT_ADMIN")
-
-            // Approve or cancel issue drafts.
-            .requestMatchers(
-                org.springframework.http.HttpMethod.POST,
-                "/api/chat/issue-draft/*/approve",
-                "/api/chat/issue-draft/*/cancel"
-            ).hasAnyRole("IT_SUPPORT", "IT_ADMIN")
-
-            // Update issue drafts.
-            .requestMatchers(
-                org.springframework.http.HttpMethod.PUT,
-                "/api/chat/issue-draft/*"
-            ).hasAnyRole("IT_SUPPORT", "IT_ADMIN")
-
             .requestMatchers(
                 org.springframework.http.HttpMethod.GET,
                 "/api/chat/rag"
@@ -173,9 +92,9 @@ public class SecurityConfig {
             .anyRequest().authenticated()
         )
 
-        // Enable form-based login. Each tenant decides its own landing page in the database.
+        // Form login. Everyone lands on the FinFlow site after signing in.
         .formLogin(form -> form
-            .successHandler(landingPageSuccessHandler(tenantService))
+            .defaultSuccessUrl(LANDING_PATH, true)
         )
 
         // Support HTTP Basic authentication for API clients such as curl.
@@ -201,25 +120,6 @@ public class SecurityConfig {
     // Compare exact media types, so "*/*" from API clients does not count as a page request.
     matcher.setUseEquals(true);
     return matcher;
-  }
-
-  /** Redirects each user to the landing page of their tenant; users without a tenant go to "/". */
-  AuthenticationSuccessHandler landingPageSuccessHandler(TenantService tenantService) {
-    return (request, response, authentication) -> {
-      String landingPath = tenantService.findForUsername(authentication.getName())
-          .map(Tenant::getLandingPath)
-          .filter(SecurityConfig::isLocalPath)
-          .orElse("/");
-      response.sendRedirect(landingPath);
-    };
-  }
-
-  /** True for a path on this site. Rejects "//host" and "/\host", which browsers read as other sites. */
-  static boolean isLocalPath(String path) {
-    return path != null
-        && path.startsWith("/")
-        && !path.startsWith("//")
-        && !path.startsWith("/\\");
   }
 
   @Bean

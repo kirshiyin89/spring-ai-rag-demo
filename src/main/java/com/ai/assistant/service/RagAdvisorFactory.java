@@ -1,9 +1,5 @@
 package com.ai.assistant.service;
 
-import com.ai.assistant.persistence.Tenant;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.ai.chat.prompt.PromptTemplate;
@@ -12,12 +8,10 @@ import org.springframework.ai.rag.generation.augmentation.ContextualQueryAugment
 import org.springframework.ai.rag.preretrieval.query.expansion.QueryExpander;
 import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 /**
- * Builds the retrieval advisor for a tenant's user prompt.
+ * Builds the retrieval advisor for the current user prompt.
  *
  * <p>Spring AI fixes the prompt template when the advisor is built, so each distinct prompt needs
  * its own advisor. Advisors are cached by prompt text. Prompts change rarely, so the cache stays
@@ -31,7 +25,7 @@ public class RagAdvisorFactory {
   private final QueryExpander queryExpander;
   private final VectorStoreDocumentRetriever retriever;
   private final KeywordOverlapDocumentPostProcessor postProcessor;
-  private final String defaultUserPrompt;
+  private final PromptService promptService;
   private final Map<String, RetrievalAugmentationAdvisor> advisorsByPrompt =
       new ConcurrentHashMap<>();
 
@@ -39,27 +33,16 @@ public class RagAdvisorFactory {
       @Qualifier("loggingQueryExpander") QueryExpander queryExpander,
       VectorStoreDocumentRetriever retriever,
       KeywordOverlapDocumentPostProcessor postProcessor,
-      @Value("classpath:/prompts/user-prompt.st") Resource defaultPromptResource) {
+      PromptService promptService) {
     this.queryExpander = queryExpander;
     this.retriever = retriever;
     this.postProcessor = postProcessor;
-    this.defaultUserPrompt = read(defaultPromptResource);
+    this.promptService = promptService;
   }
 
-  /** The shared retrieval prompt that tenants without their own prompt use. */
-  public String defaultUserPrompt() {
-    return defaultUserPrompt;
-  }
-
-  /** The tenant's own user prompt, or the shared default when it has none. */
-  public String effectiveUserPrompt(Tenant tenant) {
-    String own = tenant.getUserPrompt();
-    return own == null || own.isBlank() ? defaultUserPrompt : own.strip();
-  }
-
-  /** The retrieval advisor for a tenant, built with that tenant's prompt. */
-  public RetrievalAugmentationAdvisor forTenant(Tenant tenant) {
-    return forUserPrompt(effectiveUserPrompt(tenant));
+  /** The retrieval advisor for the user prompt in effect now (the admin's, or the default). */
+  public RetrievalAugmentationAdvisor forCurrentPrompt() {
+    return forUserPrompt(promptService.userPrompt());
   }
 
   /** @param userPrompt the retrieval prompt with {context} and {query}; never null */
@@ -82,13 +65,5 @@ public class RagAdvisorFactory {
         .documentPostProcessors(postProcessor)
         .queryAugmenter(queryAugmenter)
         .build();
-  }
-
-  private static String read(Resource resource) {
-    try (InputStream inputStream = resource.getInputStream()) {
-      return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
-    } catch (IOException exception) {
-      throw new IllegalStateException("Could not read the default user prompt", exception);
-    }
   }
 }

@@ -3,6 +3,7 @@ package com.ai.assistant.service;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -30,6 +31,10 @@ class TicketToolsTest {
   void setUp() {
     ticketService = mock(TicketService.class);
     repository = mock(TicketStatusChangeRepository.class);
+
+    // The ticket exists unless a test says otherwise. A change can only be requested for it.
+    when(ticketService.findTicket("IT-1042")).thenReturn(java.util.Optional.of(
+        new Ticket("IT-1042", "In Progress", "VPN connection fails", "IT Support")));
 
     statusChangeService = new TicketStatusChangeService(ticketService, repository);
 
@@ -165,8 +170,8 @@ class TicketToolsTest {
         || result.contains("Request ID"));
     assertTrue(result.contains("No ticket changes have been made."));
 
-    // Requesting a change must not look up or modify the ticket.
-    verify(ticketService, never()).findTicket("IT-1042");
+    // Requesting a change checks that the ticket exists, but must never modify it.
+    verify(ticketService, never()).updateTicketStatus(anyString(), anyString());
   }
 
   @Test

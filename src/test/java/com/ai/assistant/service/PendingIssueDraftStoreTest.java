@@ -1,153 +1,185 @@
 package com.ai.assistant.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import com.ai.assistant.persistence.PendingIssueDraftEntity;
-import com.ai.assistant.persistence.PendingIssueDraftRepository;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.time.Duration;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
+/**
+ * Runs the draft store against a real PostgreSQL, with the schema created by the Liquibase
+ * baseline. The store's rules are conditional SQL statements, so only a real database can prove
+ * them. Each test rolls back, so tests do not see each other's drafts.
+ */
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import(PendingIssueDraftStore.class)
+@Testcontainers
 class PendingIssueDraftStoreTest {
 
-  private static final Long TENANT_ID = 1L;
+  @Container
+  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
+      .withDatabaseName("drafts")
+      .withUsername("drafts")
+      .withPassword("drafts");
 
-  private final Map<String, PendingIssueDraftEntity> drafts = new HashMap<>();
+  @DynamicPropertySource
+  static void databaseProperties(DynamicPropertyRegistry registry) {
+    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+    registry.add("spring.datasource.username", POSTGRES::getUsername);
+    registry.add("spring.datasource.password", POSTGRES::getPassword);
+  }
+
+  @Autowired
   private PendingIssueDraftStore store;
 
-  @BeforeEach
-  void setUp() {
-    drafts.clear();
-    PendingIssueDraftRepository repository = mock(PendingIssueDraftRepository.class);
-
-    when(repository.findByTenantIdAndUsernameAndConversationId(
-        anyLong(), anyString(), anyString()))
-        .thenAnswer(invocation -> Optional.ofNullable(drafts.get(key(
-            invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)))));
-    when(repository.save(any(PendingIssueDraftEntity.class)))
-        .thenAnswer(invocation -> {
-          PendingIssueDraftEntity entity = invocation.getArgument(0);
-          drafts.put(key(entity.getTenantId(), entity.getUsername(),
-              entity.getConversationId()), entity);
-          return entity;
-        });
-    when(repository.claimDraft(any(UUID.class), anyLong(), anyString(), anyString(),
-        eq(PendingIssueDraftStore.Status.PENDING),
-        eq(PendingIssueDraftStore.Status.CREATING)))
-        .thenAnswer(invocation -> {
-          UUID draftId = invocation.getArgument(0);
-          PendingIssueDraftEntity entity = drafts.get(key(
-              invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3)));
-
-          if (entity == null || !draftId.equals(entity.getDraftId())
-              || entity.getStatus() != PendingIssueDraftStore.Status.PENDING) {
-            return 0;
-          }
-
-          entity.setStatus(PendingIssueDraftStore.Status.CREATING);
-          return 1;
-        });
-    when(repository.deleteByDraftIdAndTenantIdAndUsernameAndConversationIdAndStatus(
-        any(UUID.class), anyLong(), anyString(), anyString(),
-        any(PendingIssueDraftStore.Status.class)))
-        .thenAnswer(invocation -> {
-          UUID draftId = invocation.getArgument(0);
-          Long tenantId = invocation.getArgument(1);
-          String username = invocation.getArgument(2);
-          String conversationId = invocation.getArgument(3);
-          PendingIssueDraftStore.Status status = invocation.getArgument(4);
-          PendingIssueDraftEntity entity = drafts.get(key(tenantId, username, conversationId));
-
-          if (entity == null || !draftId.equals(entity.getDraftId())
-              || entity.getStatus() != status) {
-            return 0;
-          }
-
-          drafts.remove(key(tenantId, username, conversationId));
-          return 1;
-        });
-
-    store = new PendingIssueDraftStore(repository);
-  }
+  @Autowired
+  private JdbcClient jdbc;
 
   @Test
   void startCollectingPersistsContextAndSavePromotesTheSameDraft() {
-    var collecting = store.startCollecting(TENANT_ID, "alice", "conversation-1",
-        "My laptop is locked.");
-    var saved = store.save(TENANT_ID, "alice", "conversation-1",
+    var collecting = store.startCollecting("alice", "conversation-1", "My laptop is locked.");
+    var saved = store.save("alice", "conversation-1",
         new AssistantResponse.IssueDraft("Laptop access issue", "User cannot access laptop."));
 
-    assertEquals(PendingIssueDraftStore.Status.COLLECTING, collecting.status());
-    assertTrue(collecting.draft().description().contains("My laptop is locked."));
-    assertEquals(collecting.draftId(), saved.draftId());
-    assertEquals(collecting.createdAt(), saved.createdAt());
-    assertEquals(PendingIssueDraftStore.Status.PENDING, saved.status());
-    assertEquals("Laptop access issue", saved.draft().summary());
+    assertThat(collecting.status()).isEqualTo(PendingIssueDraftStore.Status.COLLECTING);
+    assertThat(collecting.draft().description()).contains("My laptop is locked.");
+    assertThat(saved.draftId()).isEqualTo(collecting.draftId());
+    assertThat(saved.createdAt()).isEqualTo(collecting.createdAt());
+    assertThat(saved.status()).isEqualTo(PendingIssueDraftStore.Status.PENDING);
+    assertThat(saved.draft().summary()).isEqualTo("Laptop access issue");
+  }
+
+  @Test
+  void followUpMessagesAreAppendedWhileCollecting() {
+    store.startCollecting("alice", "conversation-1", "My laptop is locked.");
+    var again = store.startCollecting("alice", "conversation-1", "It says error 0x80070005.");
+
+    assertThat(again.status()).isEqualTo(PendingIssueDraftStore.Status.COLLECTING);
+    assertThat(again.draft().description())
+        .contains("My laptop is locked.")
+        .contains("Employee follow-up:")
+        .contains("It says error 0x80070005.");
+  }
+
+  @Test
+  void startCollectingLeavesAFinishedDraftUntouched() {
+    var saved = store.save("alice", "conversation-1",
+        new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
+
+    var result = store.startCollecting("alice", "conversation-1", "Another message");
+
+    assertThat(result.draftId()).isEqualTo(saved.draftId());
+    assertThat(result.status()).isEqualTo(PendingIssueDraftStore.Status.PENDING);
+    assertThat(result.draft().description()).isEqualTo("VPN disconnects.");
   }
 
   @Test
   void claimAndCompleteRemoveOnlyTheClaimedPendingDraft() {
-    var draft = store.save(TENANT_ID, "alice", "conversation-1",
+    var draft = store.save("alice", "conversation-1",
         new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
 
-    var claimed = store.claim(TENANT_ID, "alice", "conversation-1", draft.draftId());
+    var claimed = store.claim("alice", "conversation-1", draft.draftId());
 
-    assertTrue(claimed.isPresent());
-    assertEquals(PendingIssueDraftStore.Status.CREATING, claimed.get().status());
-    assertTrue(store.complete(TENANT_ID, "alice", "conversation-1", draft.draftId()));
-    assertTrue(store.get(TENANT_ID, "alice", "conversation-1").isEmpty());
+    assertThat(claimed).isPresent();
+    assertThat(claimed.get().status()).isEqualTo(PendingIssueDraftStore.Status.CREATING);
+    assertThat(store.complete("alice", "conversation-1", draft.draftId())).isTrue();
+    assertThat(store.get("alice", "conversation-1")).isEmpty();
+  }
+
+  @Test
+  void aDraftCanOnlyBeClaimedOnce() {
+    var draft = store.save("alice", "conversation-1",
+        new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
+
+    assertThat(store.claim("alice", "conversation-1", draft.draftId())).isPresent();
+    // A second approval (for example a double click) must not create a second issue.
+    assertThat(store.claim("alice", "conversation-1", draft.draftId())).isEmpty();
   }
 
   @Test
   void releaseReturnsAFailedClaimToPendingSoItCanBeRetried() {
-    var draft = store.save(TENANT_ID, "alice", "conversation-1",
+    var draft = store.save("alice", "conversation-1",
         new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
-    assertTrue(store.claim(TENANT_ID, "alice", "conversation-1", draft.draftId()).isPresent());
+    assertThat(store.claim("alice", "conversation-1", draft.draftId())).isPresent();
 
-    assertTrue(store.release(TENANT_ID, "alice", "conversation-1", draft.draftId()));
+    assertThat(store.release("alice", "conversation-1", draft.draftId())).isTrue();
 
-    assertEquals(PendingIssueDraftStore.Status.PENDING,
-        store.get(TENANT_ID, "alice", "conversation-1").orElseThrow().status());
-    assertTrue(store.claim(TENANT_ID, "alice", "conversation-1", draft.draftId()).isPresent());
+    assertThat(store.get("alice", "conversation-1").orElseThrow().status())
+        .isEqualTo(PendingIssueDraftStore.Status.PENDING);
+    assertThat(store.claim("alice", "conversation-1", draft.draftId())).isPresent();
   }
 
   @Test
   void releaseIgnoresDraftsThatAreNotBeingCreated() {
-    var draft = store.save(TENANT_ID, "alice", "conversation-1",
+    var draft = store.save("alice", "conversation-1",
         new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
 
-    assertFalse(store.release(TENANT_ID, "alice", "conversation-1", draft.draftId()));
-    assertFalse(store.release(TENANT_ID, "alice", "conversation-1",
-        UUID.randomUUID().toString()));
+    assertThat(store.release("alice", "conversation-1", draft.draftId())).isFalse();
+    assertThat(store.release("alice", "conversation-1", UUID.randomUUID().toString())).isFalse();
   }
 
   @Test
-  void cannotClaimOrDeleteWithTheWrongDraftId() {
-    var draft = store.save(TENANT_ID, "alice", "conversation-1",
+  void cannotClaimOrCancelWithTheWrongDraftId() {
+    var draft = store.save("alice", "conversation-1",
         new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
 
-    assertTrue(store.claim(TENANT_ID, "alice", "conversation-1",
-        UUID.randomUUID().toString()).isEmpty());
-    assertFalse(store.cancel(TENANT_ID, "alice", "conversation-1",
-        UUID.randomUUID().toString()));
-    assertTrue(store.get(TENANT_ID, "alice", "conversation-1").isPresent());
-    assertEquals(PendingIssueDraftStore.Status.PENDING,
-        store.get(TENANT_ID, "alice", "conversation-1").orElseThrow().status());
-    assertTrue(store.cancel(TENANT_ID, "alice", "conversation-1", draft.draftId()));
+    assertThat(store.claim("alice", "conversation-1", UUID.randomUUID().toString())).isEmpty();
+    assertThat(store.claim("alice", "conversation-1", "not-a-uuid")).isEmpty();
+    assertThat(store.cancel("alice", "conversation-1", UUID.randomUUID().toString())).isFalse();
+    assertThat(store.get("alice", "conversation-1").orElseThrow().status())
+        .isEqualTo(PendingIssueDraftStore.Status.PENDING);
+    assertThat(store.cancel("alice", "conversation-1", draft.draftId())).isTrue();
   }
 
-  private String key(Long tenantId, String username, String conversationId) {
-    return tenantId + ":" + username + ':' + conversationId;
+  @Test
+  void anotherEmployeeCannotTouchTheDraft() {
+    var draft = store.save("alice", "conversation-1",
+        new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
+
+    assertThat(store.get("bob", "conversation-1")).isEmpty();
+    assertThat(store.claim("bob", "conversation-1", draft.draftId())).isEmpty();
+    assertThat(store.cancel("bob", "conversation-1", draft.draftId())).isFalse();
+    assertThat(store.get("alice", "conversation-1")).isPresent();
+  }
+
+  @Test
+  void updateChangesOnlyAPendingDraft() {
+    var collecting = store.startCollecting("alice", "conversation-1", "Laptop is locked.");
+    var changed = new AssistantResponse.IssueDraft("New summary", "New description");
+
+    assertThat(store.update("alice", "conversation-1", collecting.draftId(), changed)).isFalse();
+
+    var pending = store.save("alice", "conversation-1",
+        new AssistantResponse.IssueDraft("Old summary", "Old description"));
+
+    assertThat(store.update("alice", "conversation-1", pending.draftId(), changed)).isTrue();
+    assertThat(store.get("alice", "conversation-1").orElseThrow().draft()).isEqualTo(changed);
+  }
+
+  @Test
+  void cleanupDeletesOnlyDraftsOlderThanTheRetentionPeriod() {
+    store.save("alice", "old-conversation",
+        new AssistantResponse.IssueDraft("Old", "An abandoned draft."));
+    store.save("alice", "new-conversation",
+        new AssistantResponse.IssueDraft("New", "A recent draft."));
+    jdbc.sql("UPDATE pending_issue_drafts SET updated_at = now() - interval '10 days' "
+        + "WHERE conversation_id = 'old-conversation'").update();
+
+    int deleted = store.deleteDraftsNotUpdatedFor(Duration.ofDays(7));
+
+    assertThat(deleted).isEqualTo(1);
+    assertThat(store.get("alice", "old-conversation")).isEmpty();
+    assertThat(store.get("alice", "new-conversation")).isPresent();
   }
 }
