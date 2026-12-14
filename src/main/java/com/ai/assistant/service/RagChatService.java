@@ -29,7 +29,7 @@ import reactor.core.publisher.Flux;
 @Service
 public class RagChatService {
 
-  /** Answers with conversation memory and tools. */
+  /** Answers with conversation memory. */
   private final ChatClient chatClient;
   /** Answers without memory: clarifying questions and the admin "try it" console. */
   private final ChatClient utilityClient;
@@ -37,7 +37,6 @@ public class RagChatService {
   private final QueryCategoryService queryCategoryService;
   private final CompressionQueryTransformer compressionQueryTransformer;
   private final RagAdvisorFactory ragAdvisorFactory;
-  private final TicketTools ticketTools;
   private final TicketSourceRouter ticketSourceRouter;
   private final TicketContextService ticketContextService;
   private final TicketAuthorizationService ticketAuthorizationService;
@@ -47,7 +46,7 @@ public class RagChatService {
   public RagChatService(ChatClient.Builder chatClientBuilder, ChatMemory chatMemory,
       QueryCategoryService queryCategoryService,
       CompressionQueryTransformer compressionQueryTransformer,
-      RagAdvisorFactory ragAdvisorFactory, TicketTools ticketTools,
+      RagAdvisorFactory ragAdvisorFactory,
       TicketSourceRouter ticketSourceRouter, TicketContextService ticketContextService,
       TicketAuthorizationService ticketAuthorizationService, PromptService promptService,
       FinFlowProperties properties) {
@@ -56,7 +55,6 @@ public class RagChatService {
     this.queryCategoryService = queryCategoryService;
     this.compressionQueryTransformer = compressionQueryTransformer;
     this.ragAdvisorFactory = ragAdvisorFactory;
-    this.ticketTools = ticketTools;
     this.ticketSourceRouter = ticketSourceRouter;
     this.ticketContextService = ticketContextService;
     this.ticketAuthorizationService = ticketAuthorizationService;
@@ -190,13 +188,8 @@ public class RagChatService {
     }
 
     // The persona: prompts/system.st, or the version an admin saved in the console.
+    // No Spring AI tools: ticket IDs are looked up in YouTrack by Java routing above.
     var promptSpec = chatClient.prompt().system(promptService.systemPrompt()).user(userMessage);
-
-    // Ticket IDs have already been handled by Java routing. Don't let the model attempt a second
-    // lookup using the wrong source.
-    if (!mentionsTicket) {
-      promptSpec.tools(ticketTools);
-    }
 
     return PreparedAnswer.model(promptSpec
         .advisors(ragAdvisorFactory.forCurrentPrompt())

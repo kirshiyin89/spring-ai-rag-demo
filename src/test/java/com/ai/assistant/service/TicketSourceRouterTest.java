@@ -11,17 +11,6 @@ class TicketSourceRouterTest {
       new TicketSourceRouter();
 
   @Test
-  void shouldRouteInternalTicketToPostgres() {
-    var route = router.route(
-        "What is the status of IT-1042?");
-
-    assertThat(route).isPresent();
-    assertThat(route.get().ticketId()).isEqualTo("IT-1042");
-    assertThat(route.get().source())
-        .isEqualTo(TicketSourceRouter.TicketSource.POSTGRES);
-  }
-
-  @Test
   void shouldRouteYouTrackTicketToYouTrack() {
     var route = router.route(
         "What is the status of DEMO-1?");
@@ -30,6 +19,17 @@ class TicketSourceRouterTest {
     assertThat(route.get().ticketId()).isEqualTo("DEMO-1");
     assertThat(route.get().source())
         .isEqualTo(TicketSourceRouter.TicketSource.YOUTRACK);
+  }
+
+  @Test
+  void shouldNotRouteRetiredPostgresTicketPrefix() {
+    var route = router.route(
+        "What is the status of IT-1042?");
+
+    assertThat(route).isPresent();
+    assertThat(route.get().ticketId()).isEqualTo("IT-1042");
+    assertThat(route.get().source())
+        .isEqualTo(TicketSourceRouter.TicketSource.UNKNOWN);
   }
 
   @Test
@@ -51,13 +51,13 @@ class TicketSourceRouterTest {
 
   @Test
   void routeAllFindsEveryDistinctTicketInOrder() {
-    var routes = router.routeAll("Compare it-1042, DEMO-7 and IT-1042 with ABC-5");
+    var routes = router.routeAll("Compare DEMO-7 with demo-7, IT-1042 and ABC-5");
 
     assertThat(routes).extracting(TicketSourceRouter.TicketRoute::ticketId)
-        .containsExactly("IT-1042", "DEMO-7", "ABC-5");
+        .containsExactly("DEMO-7", "IT-1042", "ABC-5");
     assertThat(routes).extracting(TicketSourceRouter.TicketRoute::source)
-        .containsExactly(TicketSourceRouter.TicketSource.POSTGRES,
-            TicketSourceRouter.TicketSource.YOUTRACK, TicketSourceRouter.TicketSource.UNKNOWN);
+        .containsExactly(TicketSourceRouter.TicketSource.YOUTRACK,
+            TicketSourceRouter.TicketSource.UNKNOWN, TicketSourceRouter.TicketSource.UNKNOWN);
   }
 
   @Test

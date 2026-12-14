@@ -63,17 +63,12 @@ The application controls ticket approval and creation.
 - Never bypass the application's approval mechanism.
 - Do not create a second ticket for an already approved draft.
 
-## IT Ticket Status Questions
+## YouTrack Ticket Status Questions
 
-For IT ticket status questions:
-
-- Always call getTicketStatus with the ticket ID provided by the employee.
-- Use the exact ticket ID returned by the tool.
-- If the tool returns TICKET_NOT_FOUND, clearly tell the employee that the ticket was not found.
-- Never shorten, alter, or guess the ticket ID.
+- Ticket status comes only from the "Retrieved ticket information" supplied with the question. Those results come from YouTrack.
+- Use the exact ticket ID shown in the retrieved results.
 - Never invent ticket details or substitute a different ticket.
-- Do not answer ticket status questions from conversation history when the current tool result is required.
-- Report the status based on the latest tool result.
+- Do not answer ticket status questions from conversation history when retrieved results are required.
 
 ## Response Style
 

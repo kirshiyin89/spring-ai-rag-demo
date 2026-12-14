@@ -2,33 +2,10 @@
 
 --changeset finflow:001-baseline
 
--- ---------------------------------------------------------------------------------------------
--- IT tickets that the assistant can look up (tool calling) and change with approval.
--- ---------------------------------------------------------------------------------------------
-CREATE TABLE tickets
-(
-    ticket_id     VARCHAR(30)  PRIMARY KEY,
-    status        VARCHAR(30)  NOT NULL,
-    issue         VARCHAR(500) NOT NULL,
-    assigned_team VARCHAR(100) NOT NULL
-);
-
-INSERT INTO tickets (ticket_id, status, issue, assigned_team)
-VALUES ('IT-1042', 'In Progress', 'VPN connection fails', 'IT Support'),
-       ('IT-1043', 'Resolved', 'GitLab access request', 'IT Support');
-
--- A requested ticket status change waits here until an IT admin approves it.
-CREATE TABLE ticket_status_change_requests
-(
-    request_id       UUID PRIMARY KEY,
-    ticket_id        VARCHAR(20)              NOT NULL,
-    requested_status VARCHAR(30)              NOT NULL,
-    requested_by     VARCHAR(100)             NOT NULL,
-    created_at       TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    state            VARCHAR(30)              NOT NULL DEFAULT 'PENDING_APPROVAL'
-);
-
-CREATE INDEX idx_ticket_change_requests_state ON ticket_status_change_requests (state);
+-- Required on every database, including a new empty one: the public schema (not every provider
+-- creates it) and the pgvector extension used by the vector_store table. Both are idempotent.
+CREATE SCHEMA IF NOT EXISTS public;
+CREATE EXTENSION IF NOT EXISTS vector;
 
 -- ---------------------------------------------------------------------------------------------
 -- A YouTrack issue draft per employee conversation. Nothing is created in YouTrack until the

@@ -2,8 +2,9 @@
 
 A Spring AI demo: an internal assistant for the fictional company **FinFlow**. Employees ask about
 onboarding, equipment, access and IT support. The assistant answers from the company documents
-(RAG), looks up IT tickets (tool calling), drafts YouTrack issues for approval (structured output
-and a human in the loop), and understands screenshots and voice.
+(RAG), looks up YouTrack issues by ID, drafts YouTrack issues for approval (structured output
+and a human in the loop), and understands screenshots and voice. YouTrack is the only ticket
+system: there is no Postgres ticket table.
 
 Stack: Spring Boot 4, Spring AI, PostgreSQL + pgvector, Groq (OpenAI-compatible API), Liquibase.
 
@@ -16,8 +17,7 @@ Stack: Spring Boot 4, Spring AI, PostgreSQL + pgvector, Groq (OpenAI-compatible 
 | Chunking and the vector store (pgvector) | `SectionChunker`, `VectorStoreService` |
 | Chat memory (bounded, per user) | `AiConfig`, `BoundedChatMemoryRepository`, `ConversationKeys` |
 | Streaming answers (Server-Sent Events) | `AssistantService.stream`, `ChatController.stream` |
-| Tool calling with access checks | `TicketTools`, `TicketAuthorizationService` |
-| Human approval of model actions | `TicketStatusChangeService`, `TicketApprovalController` |
+| Role-gated YouTrack lookups by ticket ID | `TicketSourceRouter`, `TicketContextService`, `TicketAuthorizationService` |
 | Structured output and a draft workflow | `IssueDraftWorkflow`, `AssistantResponse`, `PendingIssueDraftStore` |
 | MCP client (tools, prompts, resources) | `YouTrackMcpGateway`, `/api/youtrack/*` |
 | Multimodal input (screenshots) | `ImageController`, `ImageAnalysisService` |

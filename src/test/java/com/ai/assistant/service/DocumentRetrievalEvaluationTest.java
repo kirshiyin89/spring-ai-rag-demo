@@ -74,9 +74,6 @@ class DocumentRetrievalEvaluationTest {
   private KeywordOverlapDocumentPostProcessor postProcessor;
 
   @MockitoSpyBean
-  private TicketService ticketService;
-
-  @MockitoSpyBean
   private YouTrackMcpGateway youTrackMcpGateway;
 
   @MockitoSpyBean
@@ -527,45 +524,6 @@ class DocumentRetrievalEvaluationTest {
   }
 
 
-  @Test
-  void shouldCallTicketToolForTicketStatusQuestion() {
-    authenticateAsItSupport();
-
-    String conversationId = "ticket-tool-integration";
-
-    String answer = assistantService.askWithRag(
-        conversationId,
-        "What is the current status of ticket IT-1042?"
-    );
-
-    String normalizedAnswer = normalizeForAssertion(answer);
-
-    // Verify the model produced the expected answer.
-    assertThat(normalizedAnswer)
-        .containsIgnoringCase("IT-1042")
-        .containsIgnoringCase("In Progress");
-
-    // Verify that the actual ticket lookup was executed.
-    verify(ticketService).findTicket("IT-1042");
-  }
-
-  @Test
-  void shouldReportUnknownTicketWhenTicketDoesNotExist() {
-    authenticateAsItSupport();
-    String conversationId = "unknown-ticket-integration";
-
-    String answer = assistantService.askWithRag(
-        conversationId,
-        "What is the current status of ticket IT-9999?"
-    );
-
-    assertThat(normalizeForAssertion(answer))
-        .contains("IT-9999")
-        .contains("not found");
-
-    verify(ticketService).findTicket("IT-9999");
-  }
-
   private String normalizeForAssertion(String text) {
     return text
         .replace('\u202F', ' ')
@@ -725,29 +683,6 @@ class DocumentRetrievalEvaluationTest {
         .andExpect(status().isOk());
 
     verify(vectorStoreService).loadDocuments();
-  }
-
-  @Test
-  void shouldRejectUnauthenticatedTicketApproval() throws Exception {
-    mockMvc.perform(post("/api/tickets/changes/1/approve"))
-        .andExpect(status().isUnauthorized());
-  }
-
-  @Test
-  void shouldRejectItSupportTicketApproval() throws Exception {
-    mockMvc.perform(post("/api/tickets/changes/1/approve")
-            .with(SecurityMockMvcRequestPostProcessors.httpBasic(
-                "test-it-support", "test-support-password")))
-        .andExpect(status().isForbidden());
-  }
-
-  @Test
-  void shouldAllowItAdminPastTicketApprovalAuthorization() throws Exception {
-    mockMvc.perform(post("/api/tickets/changes/1/approve")
-            .with(SecurityMockMvcRequestPostProcessors.httpBasic(
-                "test-it-admin", "test-admin-password")))
-        .andExpect(result -> assertThat(result.getResponse().getStatus())
-            .isNotIn(401, 403));
   }
 
   @Test

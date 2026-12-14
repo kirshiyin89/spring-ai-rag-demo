@@ -26,7 +26,7 @@ class IssueDraftWorkflowTest {
   @ParameterizedTest
   @ValueSource(strings = {
       "How do I connect to the VPN?",
-      "What is the status of IT-1042?",
+      "What is the status of DEMO-1?",
       "Who is my manager?"
   })
   void leavesOrdinaryQuestionsToTheKnowledgePath(String question) {

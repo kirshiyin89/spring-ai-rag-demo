@@ -9,10 +9,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * Looks up the tickets an employee mentions (for example "IT-1042" or "DEMO-7") before the model
- * answers. The ID prefix decides the source: IT tickets are in PostgreSQL, DEMO tickets are in
- * YouTrack (read through MCP). The result is handed to the model as facts, so the model never
- * has to guess a ticket's status.
+ * Looks up the YouTrack issues an employee mentions (for example "DEMO-7") before the model
+ * answers. Only DEMO IDs are looked up in YouTrack (read through MCP). The result is handed to the
+ * model as facts, so the model never has to guess an issue's status.
  */
 @Slf4j
 @Service
@@ -25,7 +24,6 @@ public class TicketContextService {
       };
 
   private final TicketSourceRouter ticketSourceRouter;
-  private final TicketTools ticketTools;
   private final YouTrackMcpGateway youTrackMcpGateway;
 
   /** One "- ID: result" line per ticket ID in the question, or an empty string when none. */
@@ -34,8 +32,6 @@ public class TicketContextService {
 
     for (var route : ticketSourceRouter.routeAll(question)) {
       String result = switch (route.source()) {
-        case POSTGRES -> ticketTools.getTicketStatus(route.ticketId());
-
         case YOUTRACK -> askYouTrack(route.ticketId());
 
         case UNKNOWN -> "Unsupported ticket prefix for " + route.ticketId();

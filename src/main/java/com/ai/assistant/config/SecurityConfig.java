@@ -65,13 +65,7 @@ public class SecurityConfig {
                 "/api/images/analyze"
             ).authenticated()
 
-            // Only IT_ADMIN can approve ticket changes.
-            .requestMatchers(
-                org.springframework.http.HttpMethod.POST,
-                "/api/tickets/changes/*/approve"
-            ).hasRole("IT_ADMIN")
-
-            // Ticket review endpoints.
+            // YouTrack review endpoints.
             .requestMatchers(
                 org.springframework.http.HttpMethod.GET,
                 "/api/youtrack/workflow",

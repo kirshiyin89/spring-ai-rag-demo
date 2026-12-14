@@ -102,7 +102,7 @@ app:
       - username: ${IT_ADMIN_USERNAME}
         password: ${IT_ADMIN_PASSWORD}
         role: IT_ADMIN
-      # A plain employee account (no ticket access). Empty in .env means no account.
+      # A plain employee account (no YouTrack lookup access). Empty in .env means no account.
       - username: ${EMPLOYEE_USERNAME:}
         password: ${EMPLOYEE_PASSWORD:}
         role: USER

@@ -133,7 +133,6 @@ class RagChatServiceTest {
         categoryService,
         null, // compressionQueryTransformer: only used when the conversation has history
         null, // ragAdvisorFactory: reached only when the model answers
-        null, // ticketTools
         mock(TicketSourceRouter.class), // route() returns Optional.empty() by default
         ticketContextService,
         null, // ticketAuthorizationService: only used when a question mentions a ticket

@@ -37,10 +37,6 @@ public class TicketSourceRouter {
   }
 
   private static TicketRoute routeId(String ticketId) {
-    if (ticketId.startsWith("IT-")) {
-      return new TicketRoute(ticketId, TicketSource.POSTGRES);
-    }
-
     if (ticketId.startsWith("DEMO-")) {
       return new TicketRoute(ticketId, TicketSource.YOUTRACK);
     }
@@ -49,7 +45,6 @@ public class TicketSourceRouter {
   }
 
   public enum TicketSource {
-    POSTGRES,
     YOUTRACK,
     UNKNOWN
   }
