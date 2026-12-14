@@ -127,4 +127,19 @@ class SectionChunkerTest {
 
     assertThat(SectionChunker.titleOf(sections, "notes.md")).isEqualTo("notes.md");
   }
+
+  @Test
+  void aVeryLongHeadingStillLeavesRoomForTheText() {
+    String longHeading = "Heading " + "x".repeat(900);
+    String body = "word ".repeat(400).trim();
+    List<Section> sections = List.of(new Section(longHeading, body));
+
+    List<String> chunks = SectionChunker.chunk("Page", sections);
+
+    assertThat(chunks).isNotEmpty()
+        .allMatch(chunk -> chunk.length() <= SectionChunker.MAX_CHUNK_CHARS)
+        .allMatch(chunk -> chunk.startsWith("Page › Heading xxx"));
+    assertThat(String.join(" ", chunks))
+        .contains("word word word");
+  }
 }

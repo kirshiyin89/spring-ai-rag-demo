@@ -1,10 +1,26 @@
 package com.ai.assistant.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.ai.assistant.service.PendingIssueDraftStore.PendingDraft;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /** The plain-Java rules that decide, without asking the model, what an employee message means. */
 class IssueDraftWorkflowTest {
@@ -36,6 +52,72 @@ class IssueDraftWorkflowTest {
   @Test
   void aNullQuestionHasNoTicketWording() {
     assertThat(IssueDraftWorkflow.hasTicketKeywords(null)).isFalse();
+  }
+
+  @Test
+  void aCreatedIssueIsNotReleasedWhenMarkingTheDraftDoneFails() {
+    PendingIssueDraftStore store = mock(PendingIssueDraftStore.class);
+    YouTrackMcpGateway gateway = mock(YouTrackMcpGateway.class);
+    PendingDraft claimed = claimedDraft();
+    when(store.claim("alice", "conversation-1", DRAFT_ID)).thenReturn(Optional.of(claimed));
+    when(gateway.createIssue(anyString(), anyString()))
+        .thenReturn(new YouTrackMcpGateway.CreatedIssue("DEMO-7", "VPN", "https://yt/DEMO-7"));
+    when(store.complete("alice", "conversation-1", DRAFT_ID))
+        .thenThrow(new DataAccessResourceFailureException("connection lost"));
+
+    AssistantResponse response = workflow(store, gateway).approveIssueDraft("conversation-1",
+        DRAFT_ID);
+
+    // The issue exists, so the reply must say it was created and the draft must not return to
+    // PENDING, which would let a retry create a duplicate.
+    assertThat(response.type()).isEqualTo(AssistantResponse.ResponseType.ISSUE_CREATED);
+    assertThat(response.message()).contains("[DEMO-7]");
+    verify(store, never()).release(anyString(), anyString(), anyString());
+  }
+
+  @Test
+  void aFailedCreateReleasesTheDraftSoItCanBeRetried() {
+    PendingIssueDraftStore store = mock(PendingIssueDraftStore.class);
+    YouTrackMcpGateway gateway = mock(YouTrackMcpGateway.class);
+    when(store.claim("alice", "conversation-1", DRAFT_ID))
+        .thenReturn(Optional.of(claimedDraft()));
+    when(gateway.createIssue(anyString(), anyString()))
+        .thenThrow(new IllegalStateException("YouTrack unavailable"));
+
+    AssistantResponse response = workflow(store, gateway).approveIssueDraft("conversation-1",
+        DRAFT_ID);
+
+    assertThat(response.type()).isEqualTo(AssistantResponse.ResponseType.APPROVAL_REQUIRED);
+    verify(store).release("alice", "conversation-1", DRAFT_ID);
+  }
+
+  private static final String DRAFT_ID = UUID.randomUUID().toString();
+
+  private static PendingDraft claimedDraft() {
+    return new PendingDraft(DRAFT_ID, "alice", "conversation-1",
+        new AssistantResponse.IssueDraft("VPN", "VPN disconnects."),
+        PendingIssueDraftStore.Status.CREATING, Instant.now());
+  }
+
+  private static IssueDraftWorkflow workflow(PendingIssueDraftStore store,
+      YouTrackMcpGateway gateway) {
+    ChatClient.Builder builder = mock(ChatClient.Builder.class);
+    when(builder.clone()).thenReturn(builder);
+    return new IssueDraftWorkflow(builder, mock(ChatMemory.class), store, gateway,
+        mock(ConversationalIntentClassifier.class));
+  }
+
+  @BeforeEach
+  void signInAsAlice() {
+    TestingAuthenticationToken authentication =
+        new TestingAuthenticationToken("alice", "n/a", "ROLE_USER");
+    authentication.setAuthenticated(true);
+    SecurityContextHolder.getContext().setAuthentication(authentication);
+  }
+
+  @AfterEach
+  void signOut() {
+    SecurityContextHolder.clearContext();
   }
 
   @ParameterizedTest

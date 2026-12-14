@@ -67,20 +67,21 @@ public class SecurityConfig {
 
             // YouTrack review endpoints.
             .requestMatchers(
-                org.springframework.http.HttpMethod.GET,
+                HttpMethod.GET,
                 "/api/youtrack/workflow",
                 "/api/youtrack/review-prompt",
                 "/api/youtrack/review"
-            ).hasAnyRole("IT_SUPPORT", "IT_ADMIN", "ADMIN")
+            ).hasAnyRole(Roles.IT_SUPPORT, Roles.IT_ADMIN)
 
+            // Employee chat fallback. The question is in the POST body.
             .requestMatchers(
-                org.springframework.http.HttpMethod.GET,
+                HttpMethod.POST,
                 "/api/chat/rag"
-            ).hasAnyRole("IT_SUPPORT", "IT_ADMIN", "ADMIN", "USER")
+            ).hasAnyRole(Roles.IT_SUPPORT, Roles.IT_ADMIN, Roles.ADMIN, Roles.USER)
 
             // FinFlow admin console pages and the API behind them.
             .requestMatchers("/finflow/admin/**", "/api/admin/**")
-            .hasAnyRole("IT_ADMIN", "ADMIN")
+            .hasAnyRole(Roles.IT_ADMIN, Roles.ADMIN)
 
             // All remaining endpoints require authentication.
             .anyRequest().authenticated()

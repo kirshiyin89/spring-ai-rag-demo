@@ -58,7 +58,10 @@ public class PendingIssueDraftStore {
     return get(username, conversationId).orElseThrow();
   }
 
-  /** Stores the finished draft, ready for approval. It replaces a collecting draft in place. */
+  /**
+   * Stores the finished draft, ready for approval. It replaces a collecting or pending draft in
+   * place. A draft that is being created in YouTrack is left as it is.
+   */
   public PendingDraft save(String username, String conversationId,
       AssistantResponse.IssueDraft draft) {
     Timestamp now = Timestamp.from(Instant.now());
@@ -74,6 +77,7 @@ public class PendingIssueDraftStore {
                   description = EXCLUDED.description,
                   status = 'PENDING',
                   updated_at = EXCLUDED.updated_at
+              WHERE pending_issue_drafts.status <> 'CREATING'
             """)
         .param("id", UUID.randomUUID())
         .param("username", username)

@@ -10,7 +10,7 @@ import java.util.List;
  * chunk is about one topic. Every chunk starts with a label, "page title › heading", so a short
  * chunk still carries its context when it is embedded.
  *
- * <p>Rules (measured against the FinFlow documents, see DocumentRetrievalEvaluationTest):
+ * <p>Rules (measured against the FinFlow documents; the evaluation test is in git history):
  * <ul>
  *   <li>merge neighbouring sections until a chunk reaches {@link #MIN_CHUNK_CHARS};</li>
  *   <li>split any chunk longer than {@link #MAX_CHUNK_CHARS} at a word boundary;</li>
@@ -27,6 +27,8 @@ public final class SectionChunker {
 
   static final int MIN_CHUNK_CHARS = 250;
   static final int MAX_CHUNK_CHARS = 800;
+  /** A label longer than this is shortened, so that the text always has room in a chunk. */
+  static final int MAX_LABEL_CHARS = MAX_CHUNK_CHARS / 2;
 
   /** One heading and the text under it. The heading is empty for text before the first heading. */
   public record Section(String heading, String body) {
@@ -48,7 +50,7 @@ public final class SectionChunker {
 
     List<String> chunks = new ArrayList<>();
     for (Piece piece : merged) {
-      String label = piece.label();
+      String label = limitLabel(piece.label());
       if (label.length() + 1 + piece.text().length() <= MAX_CHUNK_CHARS) {
         chunks.add(label + "\n" + piece.text());
         continue;
@@ -121,6 +123,17 @@ public final class SectionChunker {
       pieces.add(new Piece(labelOf(pageTitle, pendingHeading), pending.toString()));
     }
     return pieces;
+  }
+
+  /**
+   * Shortens a label that is too long to leave room for text. Without this, a heading of 800 or
+   * more characters made the split budget zero or negative.
+   */
+  static String limitLabel(String label) {
+    if (label.length() <= MAX_LABEL_CHARS) {
+      return label;
+    }
+    return label.substring(0, MAX_LABEL_CHARS - 1) + "…";
   }
 
   /** "page › heading", or just the page title when there is no heading or it repeats the title. */

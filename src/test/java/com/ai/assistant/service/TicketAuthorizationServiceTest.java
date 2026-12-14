@@ -1,14 +1,12 @@
 
 package com.ai.assistant.service;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.security.authentication
-    .UsernamePasswordAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -22,7 +20,7 @@ class TicketAuthorizationServiceTest {
     Authentication authentication = authenticatedAs(
         "alice", "ROLE_IT_SUPPORT");
 
-    assertTrue(service.canReadTickets(authentication));
+    assertThat(service.canReadTickets(authentication)).isTrue();
   }
 
   @Test
@@ -30,7 +28,7 @@ class TicketAuthorizationServiceTest {
     Authentication authentication = authenticatedAs(
         "admin", "ROLE_IT_ADMIN");
 
-    assertTrue(service.canReadTickets(authentication));
+    assertThat(service.canReadTickets(authentication)).isTrue();
   }
 
   @Test
@@ -38,12 +36,20 @@ class TicketAuthorizationServiceTest {
     Authentication authentication = authenticatedAs(
         "bob", "ROLE_EMPLOYEE");
 
-    assertFalse(service.canReadTickets(authentication));
+    assertThat(service.canReadTickets(authentication)).isFalse();
+  }
+
+  @Test
+  void shouldDenyAdminBecauseTicketReadsAreLimitedToItStaff() {
+    Authentication authentication = authenticatedAs(
+        "root", "ROLE_ADMIN");
+
+    assertThat(service.canReadTickets(authentication)).isFalse();
   }
 
   @Test
   void shouldDenyUnauthenticatedCaller() {
-    assertFalse(service.canReadTickets(null));
+    assertThat(service.canReadTickets(null)).isFalse();
   }
 
   private Authentication authenticatedAs(

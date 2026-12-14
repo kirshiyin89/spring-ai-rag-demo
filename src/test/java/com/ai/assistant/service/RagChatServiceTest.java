@@ -116,7 +116,35 @@ class RagChatServiceTest {
     SecurityContextHolder.getContext().setAuthentication(authentication);
   }
 
+  @Test
+  void doesNotRefuseQuestionsThatOnlyLookLikeTicketIds() {
+    when(categoryService.classify(anyString())).thenReturn("NONE");
+    TicketAuthorizationService authorization = mock(TicketAuthorizationService.class);
+    when(authorization.canReadTickets(any())).thenReturn(false);
+
+    String answer = service(new TicketSourceRouter(), authorization)
+        .ask("conv-1", "What is UTF-8 encoding?");
+
+    assertThat(answer).isEqualTo(OUT_OF_SCOPE);
+  }
+
+  @Test
+  void refusesAYouTrackTicketWhenTheEmployeeCannotReadTickets() {
+    TicketAuthorizationService authorization = mock(TicketAuthorizationService.class);
+    when(authorization.canReadTickets(any())).thenReturn(false);
+
+    String answer = service(new TicketSourceRouter(), authorization)
+        .ask("conv-1", "What is the status of DEMO-1?");
+
+    assertThat(answer).isEqualTo("You are not authorized to access ticket information.");
+  }
+
   private RagChatService service() {
+    return service(mock(TicketSourceRouter.class), null);
+  }
+
+  private RagChatService service(TicketSourceRouter ticketSourceRouter,
+      TicketAuthorizationService ticketAuthorizationService) {
     ChatClient.Builder builder = mock(ChatClient.Builder.class);
     ChatClient.Builder clone = mock(ChatClient.Builder.class);
     when(builder.clone()).thenReturn(clone);
@@ -133,9 +161,9 @@ class RagChatServiceTest {
         categoryService,
         null, // compressionQueryTransformer: only used when the conversation has history
         null, // ragAdvisorFactory: reached only when the model answers
-        mock(TicketSourceRouter.class), // route() returns Optional.empty() by default
+        ticketSourceRouter,
         ticketContextService,
-        null, // ticketAuthorizationService: only used when a question mentions a ticket
+        ticketAuthorizationService,
         promptService,
         new FinFlowProperties("onboarding", "internal-documentation", OUT_OF_SCOPE, Map.of())
     );

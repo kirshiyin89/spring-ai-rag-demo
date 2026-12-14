@@ -65,10 +65,16 @@ export async function sendMessage({ apiBase, conversationId, question }) {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const params = new URLSearchParams({ conversationId, question });
-    const response = await fetch(`${apiBase}/api/chat/rag?${params.toString()}`, {
-      method: "GET",
-      headers: { Accept: "text/plain" },
+    // The question goes in the body, not the URL, and POST needs the CSRF token.
+    const csrf = await fetchCsrf(apiBase);
+    const response = await fetch(`${apiBase}/api/chat/rag`, {
+      method: "POST",
+      headers: {
+        Accept: "text/plain",
+        "Content-Type": "application/json",
+        [csrf.headerName]: csrf.token,
+      },
+      body: JSON.stringify({ conversationId, question }),
       credentials: "same-origin",
       signal: controller.signal,
     });

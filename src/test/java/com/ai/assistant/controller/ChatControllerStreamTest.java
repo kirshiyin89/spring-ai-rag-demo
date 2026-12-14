@@ -98,4 +98,19 @@ class ChatControllerStreamTest {
         .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "application/json"))
         .andExpect(jsonPath("$.error").exists());
   }
+
+  @Test
+  void theFallbackAnswersWithTheModelTextFromTheRequestBody() {
+    when(assistantService.chat(CONVERSATION_ID, request.question())).thenReturn("Use the VPN.");
+
+    assertThat(controller.rag(request, alice)).isEqualTo("Use the VPN.");
+  }
+
+  @Test
+  void theFallbackSharesTheStreamRateLimit() {
+    when(rateLimiter.tryAcquire("employee:alice")).thenReturn(false);
+
+    assertThatThrownBy(() -> controller.rag(request, alice))
+        .isInstanceOf(RateLimitExceededException.class);
+  }
 }

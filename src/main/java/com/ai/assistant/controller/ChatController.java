@@ -1,12 +1,10 @@
 package com.ai.assistant.controller;
 
 import com.ai.assistant.service.AssistantService;
-import com.ai.assistant.controller.dto.ChatLimits;
 import com.ai.assistant.controller.dto.ChatRequest;
 import com.ai.assistant.controller.dto.StreamChunk;
 import com.ai.assistant.service.ChatRateLimiter;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Size;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +19,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 
@@ -73,11 +70,21 @@ public class ChatController {
   }
 
 
-  /** Plain (non-streaming) fallback that the chat widget uses when streaming is unavailable. */
-  @GetMapping("/rag")
-  public String rag(@RequestParam String conversationId,
-      @RequestParam @Size(max = ChatLimits.MAX_QUESTION_LENGTH) String question) {
-    return assistantService.chat(conversationId, question);
+  /**
+   * Plain (non-streaming) fallback that the chat widget uses when streaming is unavailable. The
+   * question travels in the request body, not the URL, so it stays out of access logs. It shares
+   * the stream endpoint's rate limit.
+   */
+  @PostMapping(path = "rag", consumes = MediaType.APPLICATION_JSON_VALUE,
+      produces = MediaType.TEXT_PLAIN_VALUE)
+  public String rag(@Valid @RequestBody ChatRequest request, Authentication authentication) {
+    String username = authentication.getName();
+
+    if (!rateLimiter.tryAcquire("employee:" + username)) {
+      throw new RateLimitExceededException();
+    }
+
+    return assistantService.chat(request.conversationId(), request.question());
   }
 
   @GetMapping("/csrf")

@@ -74,7 +74,7 @@ class FinFlowSiteSecurityTest {
   }
 
   @Test
-  void anEmployeeCannotUploadDocuments() throws Exception {
+  void anEmployeeCannotResetUserPrompts() throws Exception {
     Assumptions.assumeTrue(!employeeUsername.isBlank() && !employeePassword.isBlank(),
         "FinFlow employee test account is not configured");
 

@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -28,7 +29,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class PendingIssueDraftStoreTest {
 
   @Container
-  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
+  // Same image as docker-compose: the Liquibase baseline creates the pgvector "vector" extension.
+  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(
+      DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))
       .withDatabaseName("drafts")
       .withUsername("drafts")
       .withPassword("drafts");
@@ -127,6 +130,20 @@ class PendingIssueDraftStoreTest {
 
     assertThat(store.release("alice", "conversation-1", draft.draftId())).isFalse();
     assertThat(store.release("alice", "conversation-1", UUID.randomUUID().toString())).isFalse();
+  }
+
+  @Test
+  void savingAgainDoesNotResetADraftThatIsBeingCreated() {
+    var saved = store.save("alice", "conversation-1",
+        new AssistantResponse.IssueDraft("VPN problem", "VPN disconnects."));
+    store.claim("alice", "conversation-1", saved.draftId());
+
+    var resaved = store.save("alice", "conversation-1",
+        new AssistantResponse.IssueDraft("Another summary", "Other text."));
+
+    // Back to PENDING here would let a second approval create a duplicate YouTrack issue.
+    assertThat(resaved.status()).isEqualTo(PendingIssueDraftStore.Status.CREATING);
+    assertThat(resaved.draft().summary()).isEqualTo("VPN problem");
   }
 
   @Test

@@ -140,7 +140,7 @@ public class IssueDraftWorkflow {
       var createdIssue = youTrackMcpGateway.createIssue(pending.draft().summary(),
           pending.draft().description());
 
-      pendingDraftStore.complete(username, conversationId, draftId);
+      markCreated(username, conversationId, draftId);
 
       return new AssistantResponse(AssistantResponse.ResponseType.ISSUE_CREATED,
           "Your YouTrack issue was created successfully: " + "[" + createdIssue.idReadable() + "]("
@@ -162,6 +162,20 @@ public class IssueDraftWorkflow {
     }
   }
 
+
+  /**
+   * Removes the draft once its issue exists. A failure here must not reach the caller's catch
+   * block, which releases the draft: a retry would then create a second YouTrack issue.
+   */
+  private void markCreated(String username, String conversationId, String draftId) {
+    try {
+      if (!pendingDraftStore.complete(username, conversationId, draftId)) {
+        log.warn("Draft {} was created in YouTrack but its CREATING row was not removed", draftId);
+      }
+    } catch (RuntimeException ex) {
+      log.error("Draft {} was created in YouTrack but could not be removed", draftId, ex);
+    }
+  }
 
   public AssistantResponse cancelIssueDraft(String conversationId, String draftId) {
     String username = CurrentUser.requireUsername();
@@ -305,9 +319,9 @@ public class IssueDraftWorkflow {
       return handleConversationalIntent(conversationalIntent.get());
     }
 
-// Detect new ticket intent.
+    // Detect new ticket intent. The check may call the model, so it runs once.
     if (isTicketRequest(question)) {
-      log.info("Ticket request detected: {}", isTicketRequest(question));
+      log.info("Ticket request detected");
       return prepareIssueDraft(conversationId, question);
     }
 

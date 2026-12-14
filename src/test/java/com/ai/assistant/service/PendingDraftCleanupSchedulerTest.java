@@ -1,6 +1,6 @@
 package com.ai.assistant.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -20,7 +20,7 @@ class PendingDraftCleanupSchedulerTest {
     PendingDraftCleanupScheduler scheduler =
         new PendingDraftCleanupScheduler(store, Duration.ofDays(7));
 
-    assertEquals(3, scheduler.runCleanup());
+    assertThat(scheduler.runCleanup()).isEqualTo(3);
     verify(store).deleteDraftsNotUpdatedFor(eq(Duration.ofDays(7)));
   }
 
@@ -33,6 +33,6 @@ class PendingDraftCleanupSchedulerTest {
     PendingDraftCleanupScheduler scheduler =
         new PendingDraftCleanupScheduler(store, Duration.ofDays(7));
 
-    assertEquals(0, scheduler.runCleanup());
+    assertThat(scheduler.runCleanup()).isZero();
   }
 }

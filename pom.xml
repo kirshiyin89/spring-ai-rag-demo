@@ -18,7 +18,10 @@
     <testcontainers.version>1.21.3</testcontainers.version>
     <testcontainers.pg-version>2.0.1</testcontainers.pg-version>
     <caffeine.version>3.2.4</caffeine.version>
-
+    <!-- Tests tagged "integration" need a running service, and tests tagged "evaluation" need a
+         container and the embedding model, so the default build skips both. -->
+    <surefire.groups></surefire.groups>
+    <surefire.excludedGroups>integration,evaluation</surefire.excludedGroups>
   </properties>
   <dependencies>
     <dependency>
@@ -156,6 +159,14 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <groups>${surefire.groups}</groups>
+          <excludedGroups>${surefire.excludedGroups}</excludedGroups>
+        </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

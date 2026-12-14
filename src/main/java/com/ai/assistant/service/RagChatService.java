@@ -142,7 +142,10 @@ public class RagChatService {
     log.info("History messages: {}", history.size());
     log.info("Original question: {}", question);
 
-    boolean mentionsTicket = ticketSourceRouter.route(question).isPresent();
+    // Only a ticket from a known source needs authorization. Strings such as "UTF-8" also match
+    // the ticket pattern, but they are routed as UNKNOWN and must not be refused.
+    boolean mentionsTicket = ticketSourceRouter.routeAll(question).stream()
+        .anyMatch(route -> route.source() == TicketSourceRouter.TicketSource.YOUTRACK);
 
     // Check authorization before retrieving ticket information.
     if (mentionsTicket) {
