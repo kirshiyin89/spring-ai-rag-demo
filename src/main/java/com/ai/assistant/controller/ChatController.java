@@ -1,9 +1,9 @@
 package com.ai.assistant.controller;
 
-import com.ai.assistant.service.AssistantService;
+import com.ai.assistant.service.chat.AssistantService;
 import com.ai.assistant.controller.dto.ChatRequest;
 import com.ai.assistant.controller.dto.StreamChunk;
-import com.ai.assistant.service.ChatRateLimiter;
+import com.ai.assistant.service.chat.ChatRateLimiter;
 import jakarta.validation.Valid;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -68,7 +68,6 @@ public class ChatController {
         .contentType(MediaType.APPLICATION_JSON)
         .body(Map.of("error", "Too many questions in a short time. Please wait a moment."));
   }
-
 
   /**
    * Plain (non-streaming) fallback that the chat widget uses when streaming is unavailable. The

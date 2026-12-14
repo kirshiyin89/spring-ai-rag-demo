@@ -11,8 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ai.assistant.config.SecurityAccountsProperties;
 import com.ai.assistant.config.SecurityConfig;
-import com.ai.assistant.service.AssistantService;
-import com.ai.assistant.service.ChatRateLimiter;
+import com.ai.assistant.service.chat.AssistantService;
+import com.ai.assistant.service.chat.ChatRateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

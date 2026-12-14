@@ -1,6 +1,6 @@
 package com.ai.assistant.controller;
 
-import com.ai.assistant.service.SpeechToTextService;
+import com.ai.assistant.service.media.SpeechToTextService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;

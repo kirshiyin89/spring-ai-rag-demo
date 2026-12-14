@@ -1,6 +1,5 @@
 package com.ai.assistant.config;
 
-import com.ai.assistant.service.KeywordOverlapDocumentPostProcessor;
 import com.github.benmanes.caffeine.cache.Ticker;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +17,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
 
 @Configuration
 @Slf4j
@@ -49,7 +47,6 @@ public class AiConfig {
   @Value("${app.rag.similarity-threshold}")
   private double similarityThreshold;
 
-
   @Bean
   CompressionQueryTransformer compressionQueryTransformer(
       ChatClient.Builder builder) {
@@ -69,7 +66,6 @@ public class AiConfig {
         .similarityThreshold(similarityThreshold)
         .build();
   }
-
 
   @Bean
   MultiQueryExpander multiQueryExpander(

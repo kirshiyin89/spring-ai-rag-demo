@@ -12,8 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ai.assistant.controller.dto.ChatRequest;
 import com.ai.assistant.controller.dto.StreamChunk;
-import com.ai.assistant.service.AssistantService;
-import com.ai.assistant.service.ChatRateLimiter;
+import com.ai.assistant.service.chat.AssistantService;
+import com.ai.assistant.service.chat.ChatRateLimiter;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;

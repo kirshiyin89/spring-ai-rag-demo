@@ -1,12 +1,12 @@
 package com.ai.assistant.controller;
 
 import com.ai.assistant.controller.dto.ChatLimits;
-import com.ai.assistant.service.RagChatService;
-import com.ai.assistant.service.AuditLog;
-import com.ai.assistant.service.DocumentService;
-import com.ai.assistant.service.DocumentService.UploadedFile;
-import com.ai.assistant.service.PromptService;
-import com.ai.assistant.service.VectorStoreService;
+import com.ai.assistant.service.chat.RagChatService;
+import com.ai.assistant.service.prompt.AuditLog;
+import com.ai.assistant.service.rag.DocumentService;
+import com.ai.assistant.service.rag.DocumentService.UploadedFile;
+import com.ai.assistant.service.prompt.PromptService;
+import com.ai.assistant.service.rag.VectorStoreService;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;

@@ -1,8 +1,11 @@
 package com.ai.assistant.service;
 
+import com.ai.assistant.service.rag.KeywordOverlapDocumentPostProcessor;
+import com.ai.assistant.service.rag.SectionChunker;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.ai.assistant.service.SectionChunker.Section;
+import com.ai.assistant.service.rag.SectionChunker.Section;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;

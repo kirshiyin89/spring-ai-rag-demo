@@ -1,8 +1,8 @@
 package com.ai.assistant.controller;
 
 import com.ai.assistant.controller.dto.ChatLimits;
-import com.ai.assistant.service.RagChatService;
-import com.ai.assistant.service.ImageAnalysisService;
+import com.ai.assistant.service.chat.RagChatService;
+import com.ai.assistant.service.media.ImageAnalysisService;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +23,6 @@ public class ImageController {
   private final ImageAnalysisService imageAnalysisService;
 
   private final RagChatService ragChatService;
-
 
   @PostMapping(
       value = "/analyze",

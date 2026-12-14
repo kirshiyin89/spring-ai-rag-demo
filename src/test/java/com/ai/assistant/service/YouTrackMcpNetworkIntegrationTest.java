@@ -1,5 +1,7 @@
 package com.ai.assistant.service;
 
+import com.ai.assistant.service.youtrack.YouTrackMcpGateway;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
