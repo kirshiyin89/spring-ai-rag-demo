@@ -353,6 +353,79 @@ svg {
   border-color: var(--ff-accent, #0f8f6f);
 }
 
+/* Mode switcher: two buttons that look like a segmented control. */
+.modes {
+  display: flex;
+  gap: 4px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ff-line, #e1e7ef);
+  background: var(--ff-surface, #ffffff);
+}
+
+.mode-button {
+  flex: 1;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--ff-radius, 8px);
+  background: transparent;
+  color: var(--ff-muted, #4a5b72);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mode-button:hover {
+  color: var(--ff-navy, #0b1f3a);
+}
+
+.mode-button[aria-pressed="true"] {
+  border-color: var(--ff-line, #e1e7ef);
+  background: var(--ff-surface-2, #f7f9fc);
+  color: var(--ff-navy, #0b1f3a);
+  box-shadow: inset 0 -2px 0 var(--ff-accent, #0f8f6f);
+}
+
+.mode-button:focus-visible {
+  outline: 2px solid var(--ff-accent, #0f8f6f);
+  outline-offset: 2px;
+}
+
+/* Create / Edit / Cancel under a ticket draft. Not saved to the transcript. */
+.draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.draft-actions button {
+  padding: 6px 12px;
+  border: 1px solid var(--ff-line, #e1e7ef);
+  border-radius: 999px;
+  background: var(--ff-surface, #ffffff);
+  color: var(--ff-navy, #0b1f3a);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.draft-actions button.primary {
+  border-color: var(--ff-accent, #0f8f6f);
+  background: var(--ff-accent, #0f8f6f);
+  color: #ffffff;
+}
+
+.draft-actions button:hover {
+  border-color: var(--ff-accent, #0f8f6f);
+}
+
+.draft-actions button:focus-visible {
+  outline: 2px solid var(--ff-accent, #0f8f6f);
+  outline-offset: 2px;
+}
+
 .composer {
   display: flex;
   align-items: flex-end;

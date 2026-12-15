@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 public class PendingIssueDraftStore {
 
   private static final String COLUMNS =
-      "draft_id, username, conversation_id, summary, description, status, created_at";
+      "draft_id, username, conversation_id, summary, description, user_id, status, created_at";
 
   private final JdbcClient jdbc;
 
@@ -70,13 +70,14 @@ public class PendingIssueDraftStore {
 
     jdbc.sql("""
             INSERT INTO pending_issue_drafts
-              (draft_id, username, conversation_id, summary, description, status,
+              (draft_id, username, conversation_id, summary, description, user_id, status,
                created_at, updated_at)
-            VALUES (:id, :username, :conversationId, :summary, :description, 'PENDING',
+            VALUES (:id, :username, :conversationId, :summary, :description, :userId, 'PENDING',
                     :now, :now)
             ON CONFLICT (username, conversation_id) DO UPDATE
               SET summary = EXCLUDED.summary,
                   description = EXCLUDED.description,
+                  user_id = EXCLUDED.user_id,
                   status = 'PENDING',
                   updated_at = EXCLUDED.updated_at
               WHERE pending_issue_drafts.status <> 'CREATING'
@@ -86,6 +87,7 @@ public class PendingIssueDraftStore {
         .param("conversationId", conversationId)
         .param("summary", draft.summary())
         .param("description", draft.description())
+        .param("userId", draft.userId())
         .param("now", now)
         .update();
 
@@ -103,7 +105,8 @@ public class PendingIssueDraftStore {
             rs.getString("draft_id"),
             rs.getString("username"),
             rs.getString("conversation_id"),
-            new AssistantResponse.IssueDraft(rs.getString("summary"), rs.getString("description")),
+            new AssistantResponse.IssueDraft(rs.getString("summary"), rs.getString("description"),
+                rs.getString("user_id")),
             Status.valueOf(rs.getString("status")),
             rs.getTimestamp("created_at").toInstant()))
         .optional();
@@ -123,12 +126,14 @@ public class PendingIssueDraftStore {
 
     return id != null && jdbc.sql("""
             UPDATE pending_issue_drafts
-            SET summary = :summary, description = :description, updated_at = :now
+            SET summary = :summary, description = :description, user_id = :userId,
+                updated_at = :now
             WHERE draft_id = :id AND username = :username
               AND conversation_id = :conversationId AND status = 'PENDING'
             """)
         .param("summary", updatedDraft.summary())
         .param("description", updatedDraft.description())
+        .param("userId", updatedDraft.userId())
         .param("now", Timestamp.from(Instant.now()))
         .param("id", id)
         .param("username", username)
@@ -139,6 +144,11 @@ public class PendingIssueDraftStore {
   /** Deletes a PENDING draft. */
   public boolean cancel(String username, String conversationId, String draftId) {
     return deleteDraft(username, conversationId, draftId, Status.PENDING);
+  }
+
+  /** Deletes a draft that is still collecting details, so the conversation is free again. */
+  public boolean discardCollecting(String username, String conversationId, String draftId) {
+    return deleteDraft(username, conversationId, draftId, Status.COLLECTING);
   }
 
   /** Deletes a CREATING draft after its issue was created. */

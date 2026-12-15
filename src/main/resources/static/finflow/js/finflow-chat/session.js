@@ -8,6 +8,8 @@
 
 const CONVERSATION_KEY = "finflow-chat:conversation-id";
 const TRANSCRIPT_KEY = "finflow-chat:transcript";
+const MODE_KEY = "finflow-chat:mode";
+const MODES = ["DOCS", "SUPPORT"];
 const MAX_STORED_MESSAGES = 50;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,22 +50,31 @@ function newUuid() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** Returns the current conversation id, creating one if needed. */
-export function getConversationId() {
-  const stored = readItem(CONVERSATION_KEY);
+/**
+ * Each mode is its own conversation: its own id (which the server uses for memory and drafts)
+ * and its own saved messages. Unknown modes fall back to DOCS.
+ */
+function scopeOf(mode) {
+  return MODES.includes(mode) ? mode : "DOCS";
+}
+
+/** Returns the current conversation id for a mode, creating one if needed. */
+export function getConversationId(mode = "DOCS") {
+  const key = `${CONVERSATION_KEY}:${scopeOf(mode)}`;
+  const stored = readItem(key);
 
   if (stored && UUID_PATTERN.test(stored)) {
     return stored;
   }
 
   const id = newUuid();
-  writeItem(CONVERSATION_KEY, id);
+  writeItem(key, id);
   return id;
 }
 
-/** Returns the saved messages as [{role: "user" | "assistant", text: string}]. */
-export function loadTranscript() {
-  const raw = readItem(TRANSCRIPT_KEY);
+/** Returns the saved messages of a mode as [{role: "user" | "assistant", text: string}]. */
+export function loadTranscript(mode = "DOCS") {
+  const raw = readItem(`${TRANSCRIPT_KEY}:${scopeOf(mode)}`);
 
   if (!raw) {
     return [];
@@ -77,15 +88,29 @@ export function loadTranscript() {
   }
 }
 
-export function saveTranscript(messages) {
-  writeItem(TRANSCRIPT_KEY, JSON.stringify(messages.slice(-MAX_STORED_MESSAGES)));
+export function saveTranscript(messages, mode = "DOCS") {
+  writeItem(`${TRANSCRIPT_KEY}:${scopeOf(mode)}`,
+    JSON.stringify(messages.slice(-MAX_STORED_MESSAGES)));
 }
 
-/** Clears the saved messages and starts a new conversation id. */
-export function resetConversation() {
-  removeItem(TRANSCRIPT_KEY);
+/** Returns the chat mode last chosen in this tab: "DOCS" (the default) or "SUPPORT". */
+export function getMode() {
+  const stored = readItem(MODE_KEY);
+  return MODES.includes(stored) ? stored : "DOCS";
+}
+
+export function saveMode(mode) {
+  if (MODES.includes(mode)) {
+    writeItem(MODE_KEY, mode);
+  }
+}
+
+/** Clears the saved messages of a mode and starts a new conversation id for it. */
+export function resetConversation(mode = "DOCS") {
+  const scope = scopeOf(mode);
+  removeItem(`${TRANSCRIPT_KEY}:${scope}`);
   const id = newUuid();
-  writeItem(CONVERSATION_KEY, id);
+  writeItem(`${CONVERSATION_KEY}:${scope}`, id);
   return id;
 }
 

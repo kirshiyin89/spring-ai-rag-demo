@@ -1,5 +1,6 @@
 package com.ai.assistant.controller;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -103,7 +104,7 @@ class ChatAccessRulesTest {
   @ParameterizedTest
   @ValueSource(strings = {"USER", "IT_SUPPORT", "IT_ADMIN", "ADMIN"})
   void everySignedInRoleCanAskTheFallbackQuestion(String role) throws Exception {
-    when(assistantService.chat(anyString(), anyString())).thenReturn("Use the VPN client.");
+    when(assistantService.chat(anyString(), anyString(), any())).thenReturn("Use the VPN client.");
 
     mockMvc.perform(post("/api/chat/rag")
             .with(user("employee").roles(role))

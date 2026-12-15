@@ -16,10 +16,23 @@ public record AssistantResponse(
         CANCELLED
     }
 
+    /**
+     * A ticket draft. {@code userId} is mandatory before a ticket can be submitted; it is kept as
+     * its own field so Java can check it rather than trusting the model's wording.
+     */
     public record IssueDraft(
         String summary,
-        String description
+        String description,
+        String userId
     ) {
+
+        public IssueDraft(String summary, String description) {
+            this(summary, description, null);
+        }
+
+        public boolean hasUserId() {
+            return userId != null && !userId.isBlank();
+        }
     }
 
     public record DraftActionResponse(

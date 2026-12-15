@@ -16,7 +16,14 @@ import {
   streamMessage,
   transcribeAudio,
 } from "./api.js";
-import { getConversationId, loadTranscript, resetConversation, saveTranscript } from "./session.js";
+import {
+  getConversationId,
+  getMode,
+  loadTranscript,
+  resetConversation,
+  saveMode,
+  saveTranscript,
+} from "./session.js";
 import { renderText } from "./render.js";
 
 const TAG_NAME = "finflow-chat";
@@ -25,14 +32,32 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ["image/png", "image/jpeg"];
 const SCREENSHOT_TAG = "Screenshot attached";
 
-const WELCOME_TEXT =
-  "Hi, I'm the FinFlow assistant. Ask me about equipment, access, onboarding or company information. I answer from FinFlow's internal documents.";
-
-const SUGGESTIONS = [
-  "How do I request a laptop?",
-  "How do I get GitLab access?",
-  "How do I connect to the VPN?",
-];
+// The two things the assistant can do. The mode is sent with every question, so the server
+// routes it: DOCS answers from the documents, SUPPORT starts an IT intake (level 1).
+const MODES = {
+  DOCS: {
+    status: "Online · internal documents",
+    placeholder: "Type a question",
+    welcome:
+      "Hi, I'm the FinFlow assistant. Ask me about equipment, access, onboarding or company information. I answer from FinFlow's internal documents. For a technical problem, choose IT support above.",
+    suggestions: [
+      "How do I request a laptop?",
+      "How do I get GitLab access?",
+      "How do I connect to the VPN?",
+    ],
+  },
+  SUPPORT: {
+    status: "Online · IT support, level 1",
+    placeholder: "Describe the problem",
+    welcome:
+      "Hi, I'm the FinFlow IT support assistant. Tell me what is not working. I'll ask a few questions, and if a ticket is needed I'll show you the draft. Nothing is created until you approve it.",
+    suggestions: [
+      "My laptop won't start",
+      "I need access to a system",
+      "The VPN keeps disconnecting",
+    ],
+  },
+};
 
 // Static markup only. Visitor and model text is never written into this string.
 const MARKUP = `
@@ -47,7 +72,7 @@ const MARKUP = `
       <span class="bot-avatar" aria-hidden="true">FF</span>
       <div class="titles">
         <h2 id="title">FinFlow Assistant</h2>
-        <p class="status"><span class="status-dot" aria-hidden="true"></span>Online · internal documents</p>
+        <p class="status"><span class="status-dot" aria-hidden="true"></span><span class="status-text">Online · internal documents</span></p>
       </div>
       <div class="header-actions">
         <button type="button" class="icon-button" data-action="reset" aria-label="Start a new chat" title="New chat">
@@ -58,6 +83,10 @@ const MARKUP = `
         </button>
       </div>
     </header>
+    <div class="modes" role="group" aria-label="What do you need?">
+      <button type="button" class="mode-button" data-mode="DOCS" aria-pressed="true">Ask the docs</button>
+      <button type="button" class="mode-button" data-mode="SUPPORT" aria-pressed="false">IT support</button>
+    </div>
     <div class="log" role="log" aria-live="polite"></div>
     <div class="suggestions"></div>
     <div class="attachment" hidden>
@@ -89,6 +118,16 @@ const MARKUP = `
   </section>
 `;
 
+/** A button for the draft actions. The label is fixed text, never model output. */
+function draftButton(label, variant, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = variant;
+  button.textContent = label;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
 /** Three animated dots shown while the answer has not started yet. */
 function typingIndicator() {
   const wrap = document.createElement("span");
@@ -113,6 +152,7 @@ class FinflowChat extends HTMLElement {
   #root = null;
   #messages = [];
   #conversationId = null;
+  #mode = "DOCS";
   #busy = false;
 
   // Screenshot waiting to be sent, and its preview URL (revoked when the preview is cleared).
@@ -139,6 +179,8 @@ class FinflowChat extends HTMLElement {
   #attachButton = null;
   #micButton = null;
   #imageInput = null;
+  #modeButtons = [];
+  #status = null;
 
   /** Sets the backend base URL and stylesheet URL. Call before adding to the page. */
   configure({ apiBase, cssUrl }) {
@@ -169,8 +211,9 @@ class FinflowChat extends HTMLElement {
       this.#micButton.title = "Voice questions are not supported in this browser";
     }
 
-    this.#conversationId = getConversationId();
-    this.#messages = loadTranscript();
+    this.#mode = getMode();
+    this.#loadConversation();
+    this.#applyMode();
     this.#renderLog();
   }
 
@@ -190,6 +233,8 @@ class FinflowChat extends HTMLElement {
     this.#attachButton = root.querySelector('[data-action="attach"]');
     this.#micButton = root.querySelector('[data-action="mic"]');
     this.#imageInput = root.querySelector(".image-input");
+    this.#modeButtons = [...root.querySelectorAll(".mode-button")];
+    this.#status = root.querySelector(".status-text");
   }
 
   #bindEvents() {
@@ -210,6 +255,10 @@ class FinflowChat extends HTMLElement {
 
     this.#panel.querySelector('[data-action="remove-image"]')
       .addEventListener("click", () => this.#clearImage());
+
+    for (const button of this.#modeButtons) {
+      button.addEventListener("click", () => this.#setMode(button.dataset.mode));
+    }
 
     this.#attachButton.addEventListener("click", () => this.#imageInput.click());
     this.#micButton.addEventListener("click", () => this.#toggleRecording());
@@ -258,7 +307,7 @@ class FinflowChat extends HTMLElement {
     }
 
     this.#clearImage();
-    this.#conversationId = resetConversation();
+    this.#conversationId = resetConversation(this.#mode);
     this.#messages = [];
     this.#renderLog();
     this.#input.focus();
@@ -278,6 +327,7 @@ class FinflowChat extends HTMLElement {
       return;
     }
 
+    this.#clearDraftActions();
     this.#setBusy(true);
     this.#input.value = "";
     this.#addMessage("user", question);
@@ -306,7 +356,9 @@ class FinflowChat extends HTMLElement {
           apiBase: this.#apiBase,
           conversationId: this.#conversationId,
           question,
+          mode: this.#mode,
           onToken: showToken,
+          onDraft: (draftId) => this.#showDraftActions(draftId),
         });
       } catch (error) {
         // Streaming is not reachable and no text arrived yet: ask on the plain JSON route.
@@ -318,13 +370,14 @@ class FinflowChat extends HTMLElement {
           apiBase: this.#apiBase,
           conversationId: this.#conversationId,
           question,
+          mode: this.#mode,
         });
       }
 
       if (live) {
         // The streamed bubble is already on screen; only the transcript needs the full text.
         this.#messages.push({ role: "assistant", text: answer });
-        saveTranscript(this.#messages);
+        this.#persist();
       } else {
         pending.remove();
         this.#addMessage("assistant", answer);
@@ -359,7 +412,7 @@ class FinflowChat extends HTMLElement {
     thumb.addEventListener("load", () => URL.revokeObjectURL(previewUrl), { once: true });
     bubble.querySelector(".body").before(thumb);
     this.#messages.push({ role: "user", text, attachment: "screenshot" });
-    saveTranscript(this.#messages);
+    this.#persist();
 
     this.#clearImage();
     const pending = this.#appendBubble("assistant", "", ["pending"]);
@@ -515,6 +568,90 @@ class FinflowChat extends HTMLElement {
     this.#recordingStatus.hidden = text === "";
   }
 
+  // ------------------------------------------------------------ modes
+
+  #setMode(mode) {
+    if (this.#busy || mode === this.#mode || !MODES[mode]) {
+      return;
+    }
+
+    this.#mode = mode;
+    saveMode(mode);
+    this.#clearDraftActions();
+    this.#loadConversation();
+    this.#applyMode();
+    this.#renderLog();
+    this.#input.focus();
+  }
+
+  /** Loads the conversation and saved messages of the current mode. */
+  #loadConversation() {
+    this.#conversationId = getConversationId(this.#mode);
+    this.#messages = loadTranscript(this.#mode);
+  }
+
+  #persist() {
+    saveTranscript(this.#messages, this.#mode);
+  }
+
+  /** Updates the mode buttons, the status line and the input hint. */
+  #applyMode() {
+    const config = MODES[this.#mode];
+
+    for (const button of this.#modeButtons) {
+      button.setAttribute("aria-pressed", String(button.dataset.mode === this.#mode));
+    }
+
+    this.#status.textContent = config.status;
+    this.#input.placeholder = config.placeholder;
+  }
+
+  // ------------------------------------------------------------ ticket approval
+
+  /** Shows Create / Edit / Cancel under a draft. Each button sends the matching reply. */
+  #showDraftActions(draftId) {
+    this.#clearDraftActions();
+
+    const actions = document.createElement("div");
+    actions.className = "draft-actions";
+    actions.dataset.draftId = draftId;
+    actions.append(
+      draftButton("Create ticket", "primary", () => this.#answerDraft("yes, create it")),
+      draftButton("Edit draft", "", () => this.#askForDraftChange()),
+      draftButton("Cancel", "", () => this.#answerDraft("cancel")),
+    );
+
+    this.#log.append(actions);
+    this.#scrollLogToEnd();
+  }
+
+  /** Sends the reply as the employee's own message. The buttons go once a reply is sent. */
+  #answerDraft(reply) {
+    if (this.#busy) {
+      return;
+    }
+
+    this.#clearDraftActions();
+    this.#send(reply);
+  }
+
+  /** Asks what to change. The next message is treated as the edit, and the draft is updated. */
+  #askForDraftChange() {
+    if (this.#busy) {
+      return;
+    }
+
+    this.#appendBubble("assistant",
+      "Tell me what to change in the draft, and I'll update it. Nothing is created until you approve it.");
+    this.#input.focus();
+  }
+
+  #clearDraftActions() {
+    for (const node of this.#log.querySelectorAll(".draft-actions")) {
+      node.remove();
+    }
+  }
+
   // ------------------------------------------------------------ view
 
   #setBusy(busy) {
@@ -526,7 +663,7 @@ class FinflowChat extends HTMLElement {
   #addMessage(role, text, attachment = null) {
     const message = attachment ? { role, text, attachment } : { role, text };
     this.#messages.push(message);
-    saveTranscript(this.#messages);
+    this.#persist();
     this.#suggestions.replaceChildren();
     return this.#appendBubble(role, text, [], attachment);
   }
@@ -535,7 +672,7 @@ class FinflowChat extends HTMLElement {
     this.#log.replaceChildren();
 
     if (this.#messages.length === 0) {
-      this.#appendBubble("assistant", WELCOME_TEXT);
+      this.#appendBubble("assistant", MODES[this.#mode].welcome);
       this.#renderSuggestions();
     } else {
       this.#suggestions.replaceChildren();
@@ -550,7 +687,7 @@ class FinflowChat extends HTMLElement {
   #renderSuggestions() {
     this.#suggestions.replaceChildren();
 
-    for (const suggestion of SUGGESTIONS) {
+    for (const suggestion of MODES[this.#mode].suggestions) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = suggestion;

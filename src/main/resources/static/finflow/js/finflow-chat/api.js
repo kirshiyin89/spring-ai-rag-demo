@@ -56,11 +56,11 @@ async function fetchCsrf(apiBase) {
 /**
  * Sends one question on the plain route and resolves with the answer text.
  *
- * @param {{apiBase: string, conversationId: string, question: string}} options
+ * @param {{apiBase: string, conversationId: string, question: string, mode?: string}} options
  * @returns {Promise<string>}
  * @throws {ChatError} with a message that is safe to show to the employee
  */
-export async function sendMessage({ apiBase, conversationId, question }) {
+export async function sendMessage({ apiBase, conversationId, question, mode }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -74,7 +74,7 @@ export async function sendMessage({ apiBase, conversationId, question }) {
         "Content-Type": "application/json",
         [csrf.headerName]: csrf.token,
       },
-      body: JSON.stringify({ conversationId, question }),
+      body: JSON.stringify({ conversationId, question, mode }),
       credentials: "same-origin",
       signal: controller.signal,
     });
@@ -115,27 +115,37 @@ export async function sendMessage({ apiBase, conversationId, question }) {
  * The server answers with Server-Sent Events:
  *   event:token  data:{"text":"..."}   one piece of the answer
  *   event:done   data:{"text":""}      the answer is complete
+ *   event:draft  data:{"text":"","draftId":"..."}   a ticket draft awaits approval
  *   event:error  data:{"text":"..."}   the answer failed; the text is safe to show
  *
- * @param {{apiBase: string, conversationId: string, question: string,
- *          onToken: (text: string) => void}} options
+ * @param {{apiBase: string, conversationId: string, question: string, mode?: string,
+ *          onToken: (text: string) => void, onDraft?: (draftId: string) => void}} options
  * @returns {Promise<void>}
  * @throws {ChatError} for a message to show, or {@link StreamUnavailableError} when the
  *         caller should try the plain route instead
  */
-export async function streamMessage({ apiBase, conversationId, question, onToken }) {
+export async function streamMessage({
+  apiBase,
+  conversationId,
+  question,
+  mode,
+  onToken,
+  onDraft,
+}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), STREAM_TIMEOUT_MS);
   let reader = null;
 
   try {
     const csrf = await fetchCsrf(apiBase);
-    let response = await postStream(apiBase, csrf, conversationId, question, controller.signal);
+    let response = await postStream(apiBase, csrf, { conversationId, question, mode },
+      controller.signal);
 
     // A token can go stale after a login in another tab. Fetch a fresh one and try once more.
     if (response.status === 403) {
       const fresh = await fetchCsrf(apiBase);
-      response = await postStream(apiBase, fresh, conversationId, question, controller.signal);
+      response = await postStream(apiBase, fresh, { conversationId, question, mode },
+        controller.signal);
     }
 
     if (response.status === 401 || response.status === 403) {
@@ -183,6 +193,8 @@ export async function streamMessage({ apiBase, conversationId, question, onToken
 
         if (event.name === "token") {
           onToken(event.data.text);
+        } else if (event.name === "draft") {
+          onDraft?.(event.data.draftId);
         } else if (event.name === "done") {
           return;
         } else if (event.name === "error") {
@@ -210,7 +222,7 @@ export async function streamMessage({ apiBase, conversationId, question, onToken
   }
 }
 
-async function postStream(apiBase, csrf, conversationId, question, signal) {
+async function postStream(apiBase, csrf, payload, signal) {
   return fetch(`${apiBase}/api/chat/stream`, {
     method: "POST",
     headers: {
@@ -218,7 +230,7 @@ async function postStream(apiBase, csrf, conversationId, question, signal) {
       Accept: "text/event-stream",
       [csrf.headerName]: csrf.token,
     },
-    body: JSON.stringify({ conversationId, question }),
+    body: JSON.stringify(payload),
     credentials: "same-origin",
     signal,
   });

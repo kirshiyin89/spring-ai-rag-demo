@@ -59,6 +59,7 @@ Never treat unrelated messages as approval.
         - Never interpret ambiguous responses as approval.
         - For EDIT, return the complete updated draft.
         - Preserve existing information unless the employee requests changes.
+        - Keep the userId unchanged unless the employee gives a different user ID.
         - Never invent technical details.
         - Never create a ticket.
         - Java controls ticket creation and approval.

@@ -18,6 +18,9 @@ CREATE TABLE pending_issue_drafts
     conversation_id VARCHAR(255)             NOT NULL,
     summary         VARCHAR(500)             NOT NULL,
     description     TEXT                     NOT NULL,
+    -- The employee's user ID is required before a ticket can be submitted. Drafts without an ID
+    -- are asked for it by the workflow, so the column is nullable.
+    user_id         VARCHAR(255),
     status          VARCHAR(20)              NOT NULL,
     created_at      TIMESTAMP WITH TIME ZONE NOT NULL,
     updated_at      TIMESTAMP WITH TIME ZONE NOT NULL,

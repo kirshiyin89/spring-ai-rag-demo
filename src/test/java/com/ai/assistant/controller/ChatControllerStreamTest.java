@@ -2,6 +2,7 @@ package com.ai.assistant.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -13,6 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ai.assistant.controller.dto.ChatRequest;
 import com.ai.assistant.controller.dto.StreamChunk;
 import com.ai.assistant.service.chat.AssistantService;
+import com.ai.assistant.service.chat.ChatEvent;
+import com.ai.assistant.service.chat.ChatMode;
 import com.ai.assistant.service.chat.ChatRateLimiter;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -47,8 +50,8 @@ class ChatControllerStreamTest {
 
   @Test
   void emitsEachChunkAsATokenThenDone() {
-    when(assistantService.stream(CONVERSATION_ID, request.question()))
-        .thenReturn(Flux.just("Open the ", "VPN client."));
+    when(assistantService.stream(CONVERSATION_ID, request.question(), ChatMode.DOCS))
+        .thenReturn(Flux.just(new ChatEvent.Text("Open the "), new ChatEvent.Text("VPN client.")));
 
     List<ServerSentEvent<StreamChunk>> events = controller.stream(request, alice)
         .collectList().block();
@@ -60,9 +63,31 @@ class ChatControllerStreamTest {
   }
 
   @Test
+  void announcesAPendingDraftWithADraftEventAfterItsText() {
+    when(assistantService.stream(CONVERSATION_ID, "My VPN keeps dropping", ChatMode.SUPPORT))
+        .thenReturn(Flux.just(new ChatEvent.Text("Review the draft."),
+            new ChatEvent.DraftReady("draft-42")));
+
+    var supportRequest = new ChatRequest(CONVERSATION_ID, "My VPN keeps dropping", ChatMode.SUPPORT);
+    List<ServerSentEvent<StreamChunk>> events = controller.stream(supportRequest, alice)
+        .collectList().block();
+
+    assertThat(events).extracting(ServerSentEvent::event)
+        .containsExactly("token", "draft", "done");
+    assertThat(events.get(1).data().draftId()).isEqualTo("draft-42");
+    assertThat(events.get(1).data().text()).isEmpty();
+  }
+
+  @Test
+  void aRequestWithoutAModeIsAKnowledgeQuestion() {
+    assertThat(new ChatRequest(CONVERSATION_ID, "How do I get VPN access?").mode())
+        .isEqualTo(ChatMode.DOCS);
+  }
+
+  @Test
   void endsWithAnErrorEventInsteadOfDoneWhenTheModelFails() {
-    when(assistantService.stream(CONVERSATION_ID, request.question()))
-        .thenReturn(Flux.concat(Flux.just("Partial "),
+    when(assistantService.stream(CONVERSATION_ID, request.question(), ChatMode.DOCS))
+        .thenReturn(Flux.concat(Flux.just(new ChatEvent.Text("Partial ")),
             Flux.error(new IllegalStateException("internal detail"))));
 
     List<ServerSentEvent<StreamChunk>> events = controller.stream(request, alice)
@@ -101,7 +126,8 @@ class ChatControllerStreamTest {
 
   @Test
   void theFallbackAnswersWithTheModelTextFromTheRequestBody() {
-    when(assistantService.chat(CONVERSATION_ID, request.question())).thenReturn("Use the VPN.");
+    when(assistantService.chat(CONVERSATION_ID, request.question(), ChatMode.DOCS))
+        .thenReturn("Use the VPN.");
 
     assertThat(controller.rag(request, alice)).isEqualTo("Use the VPN.");
   }

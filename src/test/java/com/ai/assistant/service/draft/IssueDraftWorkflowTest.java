@@ -46,7 +46,8 @@ class IssueDraftWorkflowTest {
   @ValueSource(strings = {
       "How do I connect to the VPN?",
       "What is the status of DEMO-1?",
-      "Who is my manager?"
+      "Who is my manager?",
+      "How do I request a laptop?"
   })
   void leavesOrdinaryQuestionsToTheKnowledgePath(String question) {
     assertThat(IssueDraftWorkflow.hasTicketKeywords(question)).isFalse();
@@ -55,6 +56,19 @@ class IssueDraftWorkflowTest {
   @Test
   void aNullQuestionHasNoTicketWording() {
     assertThat(IssueDraftWorkflow.hasTicketKeywords(null)).isFalse();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"cancel", "Cancel the ticket.", "never mind", "  Forget it!  ", "stop"})
+  void treatsCancelWordsAsLeavingAnOpenDraft(String reply) {
+    assertThat(IssueDraftWorkflow.isCancelRequest(reply)).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"cancel my VPN access, how do I do that?", "How do I request a laptop?",
+      "stop the VPN service", "no"})
+  void doesNotTreatQuestionsAsLeavingAnOpenDraft(String reply) {
+    assertThat(IssueDraftWorkflow.isCancelRequest(reply)).isFalse();
   }
 
   @Test
@@ -94,11 +108,64 @@ class IssueDraftWorkflowTest {
     verify(store).release("alice", "conversation-1", DRAFT_ID);
   }
 
+  @Test
+  void aDraftWithoutUserIdIsNotSubmitted() {
+    PendingIssueDraftStore store = mock(PendingIssueDraftStore.class);
+    YouTrackMcpGateway gateway = mock(YouTrackMcpGateway.class);
+    when(store.claim("alice", "conversation-1", DRAFT_ID)).thenReturn(Optional.of(
+        claimedDraft(new AssistantResponse.IssueDraft("VPN", "VPN disconnects.", null))));
+
+    AssistantResponse response = workflow(store, gateway).approveIssueDraft("conversation-1",
+        DRAFT_ID);
+
+    assertThat(response.type()).isEqualTo(AssistantResponse.ResponseType.CLARIFICATION);
+    assertThat(response.message()).contains("user ID");
+    verify(gateway, never()).createIssue(anyString(), anyString());
+    verify(store).release("alice", "conversation-1", DRAFT_ID);
+  }
+
+  @Test
+  void theUserIdIsAddedToTheTicketDescription() {
+    PendingIssueDraftStore store = mock(PendingIssueDraftStore.class);
+    YouTrackMcpGateway gateway = mock(YouTrackMcpGateway.class);
+    when(store.claim("alice", "conversation-1", DRAFT_ID)).thenReturn(Optional.of(
+        claimedDraft(new AssistantResponse.IssueDraft("VPN", "VPN disconnects.", "user567"))));
+    when(gateway.createIssue(anyString(), anyString()))
+        .thenReturn(new YouTrackMcpGateway.CreatedIssue("DEMO-8", "VPN", "https://yt/DEMO-8"));
+
+    workflow(store, gateway).approveIssueDraft("conversation-1", DRAFT_ID);
+
+    verify(gateway).createIssue("VPN", "VPN disconnects.\n\nUser ID: user567");
+  }
+
+  @Test
+  void cancellingAPendingDraftDoesNotNeedTheModel() {
+    PendingIssueDraftStore store = mock(PendingIssueDraftStore.class);
+    YouTrackMcpGateway gateway = mock(YouTrackMcpGateway.class);
+    when(store.get("alice", "conversation-1")).thenReturn(Optional.of(new PendingDraft(DRAFT_ID,
+        "alice", "conversation-1",
+        new AssistantResponse.IssueDraft("VPN", "VPN disconnects.", "user567"),
+        PendingIssueDraftStore.Status.PENDING, Instant.now())));
+    when(store.cancel("alice", "conversation-1", DRAFT_ID)).thenReturn(true);
+
+    // The model is not configured in this test, so any model call would fail. "cancel" must not
+    // make one.
+    AssistantResponse response = workflow(store, gateway).respond("conversation-1", "cancel")
+        .orElseThrow();
+
+    assertThat(response.type()).isEqualTo(AssistantResponse.ResponseType.CANCELLED);
+    verify(store).cancel("alice", "conversation-1", DRAFT_ID);
+    verify(gateway, never()).createIssue(anyString(), anyString());
+  }
+
   private static final String DRAFT_ID = UUID.randomUUID().toString();
 
   private static PendingDraft claimedDraft() {
-    return new PendingDraft(DRAFT_ID, "alice", "conversation-1",
-        new AssistantResponse.IssueDraft("VPN", "VPN disconnects."),
+    return claimedDraft(new AssistantResponse.IssueDraft("VPN", "VPN disconnects.", "user567"));
+  }
+
+  private static PendingDraft claimedDraft(AssistantResponse.IssueDraft draft) {
+    return new PendingDraft(DRAFT_ID, "alice", "conversation-1", draft,
         PendingIssueDraftStore.Status.CREATING, Instant.now());
   }
 

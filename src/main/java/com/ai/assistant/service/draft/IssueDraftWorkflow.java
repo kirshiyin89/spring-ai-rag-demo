@@ -1,5 +1,6 @@
 package com.ai.assistant.service.draft;
 
+import com.ai.assistant.service.chat.ChatMode;
 import com.ai.assistant.service.support.AssistantResponse;
 import com.ai.assistant.service.support.ClasspathPrompts;
 import com.ai.assistant.service.support.ConversationKeys;
@@ -34,7 +35,6 @@ public class IssueDraftWorkflow {
       ClasspathPrompts.load("draft-interpreter-system");
   private static final String DRAFT_INTERPRETER_USER =
       ClasspathPrompts.load("draft-interpreter-user");
-  private static final String TICKET_INTENT_SYSTEM = ClasspathPrompts.load("ticket-intent-system");
 
   /** A model client without conversation memory, for the small one-shot calls of this workflow. */
   private final ChatClient utilityClient;
@@ -58,7 +58,17 @@ public class IssueDraftWorkflow {
    * when the message is an ordinary knowledge question for the RAG path.
    */
   public Optional<AssistantResponse> respond(String conversationId, String question) {
-    return Optional.ofNullable(handle(conversationId, question));
+    return respond(conversationId, question, ChatMode.DOCS);
+  }
+
+  /**
+   * As {@link #respond(String, String)}, but in {@link ChatMode#SUPPORT} every new question starts
+   * the IT intake, without needing ticket wording. A pending draft is handled the same in both
+   * modes.
+   */
+  public Optional<AssistantResponse> respond(String conversationId, String question,
+      ChatMode mode) {
+    return Optional.ofNullable(handle(conversationId, question, mode));
   }
 
   public AssistantResponse prepareIssueDraft(String conversationId, String question) {
@@ -121,11 +131,23 @@ public class IssueDraftWorkflow {
               : generated.message(), null, null);
     }
 
+    // The user ID is mandatory. Without it the draft is not saved as PENDING, so it cannot be
+    // approved by a "yes" that was meant for something else.
+    if (!generated.draft().hasUserId()) {
+      return userIdRequired();
+    }
+
     var pending = pendingDraftStore.save(username, conversationId, generated.draft());
 
+    // The draft ID stays in the response field for the UI. It is not shown in the message text.
     return new AssistantResponse(AssistantResponse.ResponseType.APPROVAL_REQUIRED,
-        "Review the proposed issue below. No ticket has been created. " + "Draft ID: "
-            + pending.draftId(), pending.draftId(), pending.draft());
+        "Review the proposed issue below. No ticket has been created.", pending.draftId(),
+        pending.draft());
+  }
+
+  private static AssistantResponse userIdRequired() {
+    return new AssistantResponse(AssistantResponse.ResponseType.CLARIFICATION,
+        "Before I prepare this ticket, I need your user ID. Please reply with it.", null, null);
   }
 
   public AssistantResponse approveIssueDraft(String conversationId, String draftId) {
@@ -141,9 +163,16 @@ public class IssueDraftWorkflow {
 
     var pending = claimed.get();
 
+    if (!pending.draft().hasUserId()) {
+      // Give the draft back to PENDING so the reply with the user ID updates it.
+      pendingDraftStore.release(username, conversationId, draftId);
+
+      return userIdRequired();
+    }
+
     try {
       var createdIssue = youTrackMcpGateway.createIssue(pending.draft().summary(),
-          pending.draft().description());
+          descriptionWithUserId(pending.draft()));
 
       markCreated(username, conversationId, draftId);
 
@@ -165,6 +194,11 @@ public class IssueDraftWorkflow {
               + "to try again. The draft is still saved.", draftId,
           pending.draft());
     }
+  }
+
+  /** The user ID is added by Java, so the model cannot leave it out or word it differently. */
+  private static String descriptionWithUserId(AssistantResponse.IssueDraft draft) {
+    return draft.description() + "\n\nUser ID: " + draft.userId().trim();
   }
 
   /**
@@ -231,7 +265,7 @@ public class IssueDraftWorkflow {
    * Handles the draft workflow: replies to a pending draft, conversational messages, and new
    * ticket requests. Returns null for a normal knowledge question.
    */
-  private AssistantResponse handle(String conversationId, String question) {
+  private AssistantResponse handle(String conversationId, String question, ChatMode mode) {
 
     String username = CurrentUser.requireUsername();
 
@@ -255,6 +289,14 @@ public class IssueDraftWorkflow {
       // The employee is answering a ticket clarification. Continue the draft
       // workflow directly rather than checking for new-ticket wording again.
       if (draft.status() == PendingIssueDraftStore.Status.COLLECTING) {
+        // An open draft used to capture every later message. "cancel" (or similar) discards it.
+        if (isCancelRequest(question)) {
+          pendingDraftStore.discardCollecting(username, conversationId, draft.draftId());
+
+          return new AssistantResponse(AssistantResponse.ResponseType.CANCELLED,
+              "The ticket draft was discarded. No issue was created.", null, null);
+        }
+
         if (isDraftStatusQuestion(question)) {
           return new AssistantResponse(AssistantResponse.ResponseType.CLARIFICATION,
               "No YouTrack ticket has been created yet. This saved draft is still collecting "
@@ -268,6 +310,22 @@ public class IssueDraftWorkflow {
         return new AssistantResponse(AssistantResponse.ResponseType.APPROVAL_REQUIRED,
             "The ticket is currently being created. " + "Please check YouTrack before retrying.",
             draft.draftId(), draft.draft());
+      }
+
+      // A pending draft without a user ID cannot be submitted. The reply is taken as the answer
+      // to that question, so "yes, submit it" asks for the ID again instead of submitting.
+      if (!draft.draft().hasUserId()) {
+        if (isCancelRequest(question)) {
+          return cancelIssueDraft(conversationId, draft.draftId());
+        }
+
+        return prepareIssueDraft(conversationId, question);
+      }
+
+      // A plain "cancel" is answered without a model call, so it still works when the model is
+      // unavailable (for example when the daily quota is used up).
+      if (isCancelRequest(question)) {
+        return cancelIssueDraft(conversationId, draft.draftId());
       }
 
       // Handle unambiguous approvals without another LLM call.
@@ -298,7 +356,8 @@ public class IssueDraftWorkflow {
                 "I couldn't update the draft. " + "Please describe the changes.");
           }
 
-          yield editIssueDraft(conversationId, draft.draftId(), updatedDraft);
+          yield editIssueDraft(conversationId, draft.draftId(),
+              keepUserId(updatedDraft, draft.draft()));
         }
 
         case ASK_QUESTION, KEEP_PENDING -> {
@@ -322,8 +381,8 @@ public class IssueDraftWorkflow {
     }
 
     // Detect new ticket intent. The check may call the model, so it runs once.
-    if (isTicketRequest(question)) {
-      log.info("Ticket request detected");
+    if (mode == ChatMode.SUPPORT || isTicketRequest(question)) {
+      log.info("Support intake started: mode={}", mode);
       return prepareIssueDraft(conversationId, question);
     }
 
@@ -357,6 +416,18 @@ public class IssueDraftWorkflow {
         + "okay submit it|yes go ahead|yes do it|yes proceed)$");
   }
 
+  /** An edit that leaves the user ID out keeps the ID the draft already has. */
+  private static AssistantResponse.IssueDraft keepUserId(AssistantResponse.IssueDraft updated,
+      AssistantResponse.IssueDraft current) {
+
+    if (updated.hasUserId()) {
+      return updated;
+    }
+
+    return new AssistantResponse.IssueDraft(updated.summary(), updated.description(),
+        current.userId());
+  }
+
   private AssistantResponse pendingDraftResponse(String draftId, AssistantResponse.IssueDraft draft,
       String message) {
 
@@ -385,17 +456,27 @@ public class IssueDraftWorkflow {
     }
   }
 
+  /**
+   * Only explicit ticket wording starts a draft. The model used to be asked too, and it answered
+   * TICKET for plain questions such as "How do I request a laptop?", which then stuck in drafting.
+   */
   private boolean isTicketRequest(String question) {
+    return hasTicketKeywords(question);
+  }
 
-    // Clear ticket wording is decided here, without an LLM call. The LLM decided CHAT for a
-    // "support request" message in testing, which sent the employee to a general answer instead.
-    if (hasTicketKeywords(question)) {
-      return true;
+  /** Words that leave a draft that is still collecting details. */
+  static boolean isCancelRequest(String question) {
+    if (question == null) {
+      return false;
     }
 
-    String result = utilityClient.prompt().system(TICKET_INTENT_SYSTEM).user(question).call().content();
+    String normalized = question.toLowerCase(Locale.ROOT)
+        .replaceAll("[.!?,;:]+", " ")
+        .replaceAll("\\s+", " ")
+        .trim();
 
-    return result != null && result.trim().equalsIgnoreCase("TICKET");
+    return normalized.matches("^(cancel|cancel it|cancel the ticket|cancel the draft|"
+        + "never mind|nevermind|forget it|ignore that|stop|no thanks)$");
   }
 
   /** Matches explicit ticket wording such as "support request", "IT ticket" or "create a ticket". */

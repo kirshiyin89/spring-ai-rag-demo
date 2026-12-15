@@ -3,6 +3,7 @@ package com.ai.assistant.controller;
 import com.ai.assistant.service.chat.AssistantService;
 import com.ai.assistant.controller.dto.ChatRequest;
 import com.ai.assistant.controller.dto.StreamChunk;
+import com.ai.assistant.service.chat.ChatEvent;
 import com.ai.assistant.service.chat.ChatRateLimiter;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -33,7 +34,8 @@ public class ChatController {
 
   /**
    * Streams an employee's answer as server-sent events: {@code token} for each piece of text,
-   * then {@code done}, or {@code error} if the model fails midway. Conversation memory is keyed
+   * {@code draft} when a ticket draft is waiting for approval, then {@code done}, or {@code error}
+   * if the model fails midway. Conversation memory is keyed
    * by the signed-in user as well as the conversation ID, so one employee cannot continue
    * another employee's conversation.
    */
@@ -49,16 +51,25 @@ public class ChatController {
       throw new RateLimitExceededException();
     }
 
-    return assistantService.stream(request.conversationId(), request.question())
-        .map(text -> ServerSentEvent.builder(new StreamChunk(text)).event("token").build())
-        .concatWith(Flux.just(ServerSentEvent.builder(new StreamChunk("")).event("done").build()))
+    return assistantService.stream(request.conversationId(), request.question(), request.mode())
+        .map(ChatController::toSse)
+        .concatWith(Flux.just(event("done", new StreamChunk(""))))
         .onErrorResume(e -> {
           log.warn("Streaming answer failed for {}", username, e);
-          return Flux.just(ServerSentEvent.builder(new StreamChunk(
-                  "The answer could not be completed. Please try again."))
-              .event("error")
-              .build());
+          return Flux.just(event("error", new StreamChunk(
+              "The answer could not be completed. Please try again.")));
         });
+  }
+
+  private static ServerSentEvent<StreamChunk> toSse(ChatEvent chatEvent) {
+    return switch (chatEvent) {
+      case ChatEvent.Text text -> event("token", new StreamChunk(text.text()));
+      case ChatEvent.DraftReady draft -> event("draft", new StreamChunk("", draft.draftId()));
+    };
+  }
+
+  private static ServerSentEvent<StreamChunk> event(String name, StreamChunk chunk) {
+    return ServerSentEvent.builder(chunk).event(name).build();
   }
 
   // The stream endpoint answers as text/event-stream, so the error body sets its JSON type.
@@ -83,7 +94,7 @@ public class ChatController {
       throw new RateLimitExceededException();
     }
 
-    return assistantService.chat(request.conversationId(), request.question());
+    return assistantService.chat(request.conversationId(), request.question(), request.mode());
   }
 
   @GetMapping("/csrf")

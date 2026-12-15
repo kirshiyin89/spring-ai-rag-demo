@@ -29,7 +29,7 @@ public class SecurityConfig {
   public static final String LANDING_PATH = "/finflow/index.html";
 
   @Bean
-  SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+  SecurityFilterChain securityFilterChain(HttpSecurity http) {
 
     return http
         // CSRF protection with a cookie-based token. The pages are same-origin, so they read the
